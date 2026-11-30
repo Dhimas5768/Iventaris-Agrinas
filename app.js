@@ -207,7 +207,7 @@ const App = {
         this.startRealtimeListeners();
       } else {
         State.user = null;
-        document.body.classList.remove('role-viewer');
+        document.body.classList.remove('role-viewer', 'role-non-admin');
         this.stopRealtimeListeners();
         this.renderAll();
         loginOverlay.style.display = 'flex';
@@ -247,7 +247,7 @@ const App = {
     alertBox.textContent = ACCESS_DENIED_MESSAGE;
     alertBox.style.display = 'block';
     State.user = null;
-    document.body.classList.remove('role-viewer');
+    document.body.classList.remove('role-viewer', 'role-non-admin');
     this.stopRealtimeListeners();
     this.renderAll();
     if (activeUser) {
@@ -731,42 +731,66 @@ const App = {
     }
   },
 
-  // --- SINKRONISASI OTOMATIS FIELD LOKASI UNTUK DATA LAMA (KHUSUS ADMIN) ---
-  async migrateMissingLocations() {
-    if (!this.isAdmin() || this._migratingLocations || Raw.karyawan.length === 0) return;
+  // --- PREVIEW & MIGRASI MANUAL FIELD LOKASI (KHUSUS ADMIN, AMAN & IDEMPOTEN) ---
+  buildLocationMigrationPlan() {
     const norm = v => String(v || '').trim().toLowerCase();
-    const empByName = new Map(Raw.karyawan.map(k => [norm(k.nama), k.lokasi || '']));
-    const empById = new Map(Raw.karyawan.map(k => [k.id, k.lokasi || '']));
+    const empByName = new Map(Raw.karyawan.map(k => [norm(k.nama), String(k.lokasi || '').trim()]));
+    const empById = new Map(Raw.karyawan.map(k => [k.id, String(k.lokasi || '').trim()]));
 
     const updates = [];
     Raw.hardware.forEach(item => {
-      if (!item.lokasi && item.pemegang) {
+      if (!String(item.lokasi || '').trim() && item.pemegang) {
         const loc = empByName.get(norm(item.pemegang));
-        if (loc) updates.push({ col: 'hardware', id: item.id, lokasi: loc });
+        if (loc) updates.push({ collection: 'hardware', id: item.id, label: item.kode || item.id, sumber: item.pemegang, lokasiBaru: loc });
       }
     });
     Raw.kendaraan.forEach(item => {
-      if (!item.lokasi && item.pemegang) {
+      if (!String(item.lokasi || '').trim() && item.pemegang) {
         const loc = empByName.get(norm(item.pemegang));
-        if (loc) updates.push({ col: 'kendaraan', id: item.id, lokasi: loc });
+        if (loc) updates.push({ collection: 'kendaraan', id: item.id, label: item.no_polisi || item.id, sumber: item.pemegang, lokasiBaru: loc });
       }
     });
     Raw.kehadiran.forEach(item => {
-      if (!item.lokasi) {
+      if (!String(item.lokasi || '').trim()) {
         const loc = empById.get(item.karyawan_id) || empByName.get(norm(item.nama_karyawan));
-        if (loc) updates.push({ col: 'kehadiran', id: item.id, lokasi: loc });
+        if (loc) updates.push({ collection: 'kehadiran', id: item.id, label: `${item.nama_karyawan || '-'} (${item.tanggal || '-'})`, sumber: item.karyawan_id || item.nama_karyawan, lokasiBaru: loc });
       }
     });
+    return updates;
+  },
 
-    if (updates.length === 0) return;
+  previewMigrateLocations() {
+    if (!this.requireAdmin()) return [];
+    const plan = this.buildLocationMigrationPlan();
+    if (plan.length === 0) {
+      console.info('[Preview Migrasi] Tidak ada dokumen yang perlu diperbarui. Semua field lokasi sudah lengkap.');
+      return [];
+    }
+    console.info(`[Preview Migrasi] Ditemukan ${plan.length} dokumen yang akan diisi field lokasi (BELUM ada perubahan ke database):`);
+    console.table(plan);
+    return plan;
+  },
+
+  async runMigrateLocations() {
+    if (!this.requireAdmin()) return;
+    if (this._migratingLocations) return;
+    const plan = this.buildLocationMigrationPlan();
+    if (plan.length === 0) {
+      this.showToast('Semua dokumen sudah memiliki field lokasi.', 'success');
+      return;
+    }
+    if (!confirm(`Jalankan migrasi field lokasi untuk ${plan.length} dokumen? Data lain tidak akan diubah.`)) return;
     this._migratingLocations = true;
     try {
-      for (const u of updates) {
-        await updateDoc(doc(db, u.col, u.id), { lokasi: u.lokasi });
+      for (const u of plan) {
+        await updateDoc(doc(db, u.collection, u.id), { lokasi: u.lokasiBaru });
       }
-      console.log(`Migrasi lokasi selesai: ${updates.length} dokumen diperbarui.`);
+      await this.logActivity('Migrasi', 'data', `Mengisi field lokasi pada ${plan.length} dokumen lama`);
+      console.info(`[Migrasi Selesai] ${plan.length} dokumen berhasil diperbarui.`);
+      this.showToast(`Migrasi lokasi selesai: ${plan.length} dokumen diperbarui.`);
     } catch (err) {
       console.error('Gagal migrasi field lokasi:', err);
+      this.showToast('Gagal migrasi field lokasi: ' + getUserFacingError(err), 'error');
     } finally {
       this._migratingLocations = false;
     }
@@ -816,7 +840,6 @@ const App = {
       this.applyDataScope();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
-      this.migrateMissingLocations();
     }, (error) => {
       console.error('Gagal menyinkronkan data karyawan:', error);
     });
@@ -828,7 +851,6 @@ const App = {
       this.renderCurrentView();
       this.renderDataUpdateStamp();
       this.resolveAssetDeepLink();
-      this.migrateMissingLocations();
     }, (error) => {
       console.error('Gagal menyinkronkan data hardware:', error);
     });
@@ -849,7 +871,6 @@ const App = {
       this.applyDataScope();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
-      this.migrateMissingLocations();
     }, (error) => {
       console.error('Gagal menyinkronkan data kendaraan:', error);
     });
@@ -859,7 +880,6 @@ const App = {
       this.applyDataScope();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
-      this.migrateMissingLocations();
     }, (error) => {
       console.error('Gagal menyinkronkan data kehadiran:', error);
     });
