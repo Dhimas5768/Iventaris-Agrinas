@@ -26,6 +26,7 @@ import {
   getDoc,
   onSnapshot,
   query,
+  where,
   orderBy,
   limit,
   serverTimestamp
@@ -294,23 +295,25 @@ const App = {
 
   updateRoleUI(user) {
     const isAdmin = this.isAdmin(user);
-    const assignedKebun = isAdmin ? '' : this.getAssignedKebun(user);
+    const canManage = this.canManageData(user);
+    const assignedKebun = canManage ? '' : this.getAssignedKebun(user);
     const email = user && user.email ? user.email.trim().toLowerCase() : '';
     const roleLabel = (USER_PROFILE_BY_EMAIL[email] && USER_PROFILE_BY_EMAIL[email].role) || this.getUserRole(user);
     const headerRole = document.getElementById('header-user-role');
     const accountRole = document.getElementById('info-account-role');
 
     headerRole.textContent = roleLabel;
-    headerRole.classList.toggle('role-admin', isAdmin);
-    headerRole.classList.toggle('role-viewer', !isAdmin);
-    document.body.classList.toggle('role-viewer', !isAdmin);
+    headerRole.classList.toggle('role-admin', canManage);
+    headerRole.classList.toggle('role-viewer', !canManage);
+    document.body.classList.toggle('role-viewer', !canManage);
+    document.body.classList.toggle('role-non-admin', !isAdmin);
     accountRole.textContent = assignedKebun ? `${roleLabel} (${assignedKebun})` : roleLabel;
-    accountRole.classList.toggle('badge-success', isAdmin);
-    accountRole.classList.toggle('badge-info', !isAdmin);
+    accountRole.classList.toggle('badge-success', canManage);
+    accountRole.classList.toggle('badge-info', !canManage);
 
     // Role & kebun aktif: User Kebun hanya melihat data kebun yang ditetapkan
     document.body.classList.toggle('role-user-kebun', Boolean(assignedKebun));
-    State.activeRole = isAdmin ? 'admin' : (assignedKebun ? ROLE_USER_KEBUN : 'viewer');
+    State.activeRole = isAdmin ? 'admin' : (canManage ? 'pengelola' : (assignedKebun ? ROLE_USER_KEBUN : 'viewer'));
     if (State.assignedKebun !== assignedKebun) {
       State.assignedKebun = assignedKebun;
       this.applyDataScope();
@@ -327,6 +330,12 @@ const App = {
       user.email &&
       State.adminEmails.includes(user.email.trim().toLowerCase())
     );
+  },
+
+  canManageData(user = State.user) {
+    if (!user || !user.email) return false;
+    const email = user.email.trim().toLowerCase();
+    return this.isAdmin(user) || Boolean(State.userRoles[email]);
   },
 
   getUserRole(user = State.user) {
@@ -648,6 +657,12 @@ const App = {
     return false;
   },
 
+  requireManager() {
+    if (this.canManageData()) return true;
+    alert('Aksi ini hanya tersedia untuk Admin Agrinas, Pimpinan, HRD, dan Manajer IT.');
+    return false;
+  },
+
   showToast(message, type = 'success') {
     const region = document.querySelector('.toast-region');
     if (!region) return;
@@ -716,6 +731,47 @@ const App = {
     }
   },
 
+  // --- SINKRONISASI OTOMATIS FIELD LOKASI UNTUK DATA LAMA (KHUSUS ADMIN) ---
+  async migrateMissingLocations() {
+    if (!this.isAdmin() || this._migratingLocations || Raw.karyawan.length === 0) return;
+    const norm = v => String(v || '').trim().toLowerCase();
+    const empByName = new Map(Raw.karyawan.map(k => [norm(k.nama), k.lokasi || '']));
+    const empById = new Map(Raw.karyawan.map(k => [k.id, k.lokasi || '']));
+
+    const updates = [];
+    Raw.hardware.forEach(item => {
+      if (!item.lokasi && item.pemegang) {
+        const loc = empByName.get(norm(item.pemegang));
+        if (loc) updates.push({ col: 'hardware', id: item.id, lokasi: loc });
+      }
+    });
+    Raw.kendaraan.forEach(item => {
+      if (!item.lokasi && item.pemegang) {
+        const loc = empByName.get(norm(item.pemegang));
+        if (loc) updates.push({ col: 'kendaraan', id: item.id, lokasi: loc });
+      }
+    });
+    Raw.kehadiran.forEach(item => {
+      if (!item.lokasi) {
+        const loc = empById.get(item.karyawan_id) || empByName.get(norm(item.nama_karyawan));
+        if (loc) updates.push({ col: 'kehadiran', id: item.id, lokasi: loc });
+      }
+    });
+
+    if (updates.length === 0) return;
+    this._migratingLocations = true;
+    try {
+      for (const u of updates) {
+        await updateDoc(doc(db, u.col, u.id), { lokasi: u.lokasi });
+      }
+      console.log(`Migrasi lokasi selesai: ${updates.length} dokumen diperbarui.`);
+    } catch (err) {
+      console.error('Gagal migrasi field lokasi:', err);
+    } finally {
+      this._migratingLocations = false;
+    }
+  },
+
   // --- REAL-TIME FIRESTORE LISTENERS ---
   startRealtimeListeners() {
     this.stopRealtimeListeners({ keepAccess: true });
@@ -748,50 +804,67 @@ const App = {
       this.setItSupportSettingsStatus('Nomor WhatsApp tidak dapat disinkronkan. Periksa koneksi atau izin Firestore.', true);
     });
 
-    const unsubKaryawan = onSnapshot(collection(db, 'karyawan'), (snapshot) => {
+    const kebunScope = State.assignedKebun;
+    const scopedQuery = (colName, field = 'lokasi') => (
+      kebunScope
+        ? query(collection(db, colName), where(field, '==', kebunScope))
+        : collection(db, colName)
+    );
+
+    const unsubKaryawan = onSnapshot(scopedQuery('karyawan'), (snapshot) => {
       Raw.karyawan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
+      this.migrateMissingLocations();
+    }, (error) => {
+      console.error('Gagal menyinkronkan data karyawan:', error);
     });
 
-    const unsubHardware = onSnapshot(collection(db, 'hardware'), (snapshot) => {
+    const unsubHardware = onSnapshot(scopedQuery('hardware'), (snapshot) => {
       Raw.hardware = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       State.hardwareLoaded = true;
       this.renderCurrentView();
       this.renderDataUpdateStamp();
       this.resolveAssetDeepLink();
+      this.migrateMissingLocations();
+    }, (error) => {
+      console.error('Gagal menyinkronkan data hardware:', error);
     });
 
-    const unsubNetwork = onSnapshot(collection(db, 'network'), (snapshot) => {
+    const unsubNetwork = onSnapshot(scopedQuery('network'), (snapshot) => {
       Raw.network = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       State.networkLoaded = true;
       this.renderCurrentView();
       this.renderDataUpdateStamp();
       this.resolveAssetDeepLink();
+    }, (error) => {
+      console.error('Gagal menyinkronkan data network:', error);
     });
 
-    const unsubKendaraan = onSnapshot(collection(db, 'kendaraan'), (snapshot) => {
+    const unsubKendaraan = onSnapshot(scopedQuery('kendaraan'), (snapshot) => {
       Raw.kendaraan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
+      this.migrateMissingLocations();
     }, (error) => {
       console.error('Gagal menyinkronkan data kendaraan:', error);
     });
 
-    const unsubKehadiran = onSnapshot(collection(db, 'kehadiran'), (snapshot) => {
+    const unsubKehadiran = onSnapshot(scopedQuery('kehadiran'), (snapshot) => {
       Raw.kehadiran = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
+      this.migrateMissingLocations();
     }, (error) => {
       console.error('Gagal menyinkronkan data kehadiran:', error);
     });
 
-    const unsubKebun = onSnapshot(collection(db, 'kebun'), (snapshot) => {
+    const unsubKebun = onSnapshot(scopedQuery('kebun', 'nama_kebun'), (snapshot) => {
       Raw.kebun = snapshot.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_kebun || '').localeCompare(String(b.nama_kebun || ''), 'id', { numeric: true }));
@@ -1235,7 +1308,7 @@ const App = {
   },
 
   openKaryawanModal(karyawan = null) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const title = document.getElementById('modal-karyawan-title');
     const form = document.getElementById('form-karyawan');
     form.reset();
@@ -1268,7 +1341,7 @@ const App = {
 
   async saveKaryawan(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const id = document.getElementById('karyawan-id').value;
     const payload = {
       nik: document.getElementById('karyawan-nik').value.trim(),
@@ -1444,7 +1517,7 @@ const App = {
   },
 
   async deleteKaryawan(id) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const karyawan = State.karyawan.find(item => item.id === id);
     if (!karyawan) {
       this.showToast('Data karyawan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
@@ -1528,7 +1601,7 @@ const App = {
   },
 
   openKebunModal(kebun = null) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     document.getElementById('form-kebun').reset();
     document.getElementById('modal-kebun-title').textContent = kebun ? 'Edit Kebun / Lokasi' : 'Tambah Kebun / Lokasi';
     document.getElementById('kebun-id').value = kebun ? kebun.id : '';
@@ -1540,7 +1613,7 @@ const App = {
 
   async saveKebun(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const id = document.getElementById('kebun-id').value;
     const payload = {
       kode_kebun: document.getElementById('kebun-kode').value.trim().toUpperCase(),
@@ -1607,7 +1680,7 @@ const App = {
   },
 
   async deleteKebun(id) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const item = State.kebun.find(kebun => kebun.id === id);
     if (!item) {
       this.showToast('Data kebun tidak ditemukan.', 'warning');
@@ -1849,7 +1922,7 @@ const App = {
   },
 
   openHardwareModal(hardware = null) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const title = document.getElementById('modal-hardware-title');
     const form = document.getElementById('form-hardware');
     form.reset();
@@ -1891,7 +1964,7 @@ const App = {
 
   async saveHardware(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const id = document.getElementById('hardware-id').value;
     const rawMac = document.getElementById('hardware-mac').value.trim();
     const tipeAlokasi = document.getElementById('hardware-tipe-alokasi').value === 'kantor' ? 'kantor' : 'individu';
@@ -1957,7 +2030,7 @@ const App = {
   },
 
   async deleteHardware(id, kode) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     if (!State.hardware.some(item => item.id === id)) {
       this.showToast('Perangkat hardware tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
       return;
@@ -2263,7 +2336,7 @@ const App = {
   },
 
   openNetworkModal(network = null) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const title = document.getElementById('modal-network-title');
     const form = document.getElementById('form-network');
     form.reset();
@@ -2287,7 +2360,7 @@ const App = {
 
   async saveNetwork(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const id = document.getElementById('network-id').value;
     const rawIp = document.getElementById('network-ip').value.trim();
     const rawMac = document.getElementById('network-mac').value.trim();
@@ -2335,7 +2408,7 @@ const App = {
   },
 
   async deleteNetwork(id, kode) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     if (!State.network.some(item => item.id === id)) {
       this.showToast('Perangkat jaringan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
       return;
@@ -2566,7 +2639,7 @@ const App = {
   },
 
   openKendaraanModal(kendaraan = null) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const form = document.getElementById('form-kendaraan');
     form.reset();
     this.populateKendaraanPemegangDropdown(kendaraan ? kendaraan.pemegang : '');
@@ -2585,14 +2658,19 @@ const App = {
 
   async saveKendaraan(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const id = document.getElementById('kendaraan-id').value;
+    const pemegangKendaraan = document.getElementById('kendaraan-pemegang').value;
+    const empKendaraan = State.karyawan.find(k =>
+      String(k.nama || '').trim().toLowerCase() === String(pemegangKendaraan || '').trim().toLowerCase()
+    );
     const payload = {
       no_polisi: document.getElementById('kendaraan-no-polisi').value.trim().toUpperCase(),
       jenis: document.getElementById('kendaraan-jenis').value,
       merk_tipe: document.getElementById('kendaraan-merk-tipe').value.trim(),
       tahun: Number(document.getElementById('kendaraan-tahun').value),
-      pemegang: document.getElementById('kendaraan-pemegang').value,
+      pemegang: pemegangKendaraan,
+      lokasi: empKendaraan && empKendaraan.lokasi ? String(empKendaraan.lokasi).trim() : '',
       jatuh_tempo_stnk: document.getElementById('kendaraan-jatuh-tempo').value,
       kondisi: document.getElementById('kendaraan-kondisi').value,
       updatedAt: serverTimestamp()
@@ -2615,7 +2693,7 @@ const App = {
   },
 
   async deleteKendaraan(id) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const item = State.kendaraan.find(kendaraan => kendaraan.id === id);
     if (!item) {
       this.showToast('Data kendaraan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
@@ -2686,7 +2764,7 @@ const App = {
   },
 
   openKehadiranModal(kehadiran = null) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const form = document.getElementById('form-kehadiran');
     form.reset();
     this.populateKehadiranKaryawanDropdown(
@@ -2707,16 +2785,18 @@ const App = {
 
   async saveKehadiran(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const id = document.getElementById('kehadiran-id').value;
     const employeeSelect = document.getElementById('kehadiran-karyawan');
     const selectedEmployee = employeeSelect.options[employeeSelect.selectedIndex];
     const status = document.getElementById('kehadiran-status').value;
+    const empKehadiran = State.karyawan.find(k => k.id === employeeSelect.value);
     const payload = {
       tanggal: document.getElementById('kehadiran-tanggal').value,
       karyawan_id: employeeSelect.value,
       nama_karyawan: selectedEmployee.dataset.name || '',
       nik_karyawan: selectedEmployee.dataset.nik || '',
+      lokasi: empKehadiran && empKehadiran.lokasi ? String(empKehadiran.lokasi).trim() : '',
       status,
       jam_masuk: status === 'Hadir' ? document.getElementById('kehadiran-jam-masuk').value : '',
       keterangan: document.getElementById('kehadiran-keterangan').value.trim(),
@@ -2744,7 +2824,7 @@ const App = {
   },
 
   async deleteKehadiran(id) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireManager()) return;
     const item = State.kehadiran.find(kehadiran => kehadiran.id === id);
     if (!item) {
       this.showToast('Catatan kehadiran tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
@@ -3352,7 +3432,7 @@ const App = {
   },
 
   async logActivity(action, collectionName, itemName) {
-    if (!this.isAdmin()) return;
+    if (!this.canManageData()) return;
     try {
       await addDoc(collection(db, 'activity_logs'), {
         timestamp: Date.now(),
