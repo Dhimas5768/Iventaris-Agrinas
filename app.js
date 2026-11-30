@@ -75,6 +75,7 @@ const EDIT_ROLE_NAMES = new Set([
   'Asisten Keuangan',
   'Asisten Keuangan PKS',
   'Manager Unit Pabrik',
+  'Distrik Manager',
   'Asset Keuangan'
 ]);
 const VIEW_ONLY_ROLE_NAMES = new Set(['Kerani', 'User Kebun']);
@@ -147,6 +148,7 @@ const DEFAULT_JABATAN = [
   { kode_jabatan: 'AST-KEU-PKS', nama_jabatan: 'Asisten Keuangan PKS', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data keuangan unit PKS' },
   { kode_jabatan: 'MGR-PBR', nama_jabatan: 'Manager Unit Pabrik', level_akses: 'edit', keterangan: 'Mengawasi dan mengelola data unit pabrik (PKS)' },
   { kode_jabatan: 'AST-AST', nama_jabatan: 'Asset Keuangan', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data aset keuangan' },
+  { kode_jabatan: 'DST-MGR', nama_jabatan: 'Distrik Manager', unit: 'Kebun', level_akses: 'edit', keterangan: 'Pimpinan operasional wilayah kebun' },
   { kode_jabatan: 'KRN', nama_jabatan: 'Kerani', level_akses: 'view', keterangan: 'Akses lihat saja sesuai lokasi unit kerja' }
 ];
 
