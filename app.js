@@ -165,6 +165,8 @@ const App = {
   inventoryCategoryFilter: 'all',
   inventorySearchQuery: '',
   inventoryLocationFilter: 'all',
+  inventoryAllocationFilter: 'all',
+  expandedInventoryEmployeeIds: new Set(),
   expandedHardwareIds: new Set(),
   attendanceDateFilter: '',
   globalKeyword: '',
@@ -373,7 +375,9 @@ const App = {
     const names = new Set(employees.map(item => norm(item.nama)));
     const ids = new Set(employees.map(item => item.id));
     State.karyawan = employees;
-    State.hardware = Raw.hardware.filter(item => names.has(norm(item.pemegang)));
+    State.hardware = Raw.hardware.filter(item =>
+      names.has(norm(item.pemegang)) || norm(item.lokasi) === norm(kebun)
+    );
     State.network = Raw.network.filter(item => this.textMentionsKebun(item.lokasi, kebun));
     State.kendaraan = Raw.kendaraan.filter(item => names.has(norm(item.pemegang)));
     State.kehadiran = Raw.kehadiran.filter(item => ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)));
@@ -853,6 +857,8 @@ const App = {
     State.hardwareLoaded = false;
     State.networkLoaded = false;
     this.inventoryLocationFilter = 'all';
+    this.inventoryAllocationFilter = 'all';
+    this.expandedInventoryEmployeeIds.clear();
     this.clearGlobalSearch();
     this.expandedHardwareIds.clear();
     this.expandedKaryawanIds.clear();
@@ -1496,10 +1502,16 @@ const App = {
     }
 
     tbody.innerHTML = filtered.map((item, index) => `
-      <tr>
+      <tr class="kebun-clickable-row" data-kebun-nama="${this.escape(item.nama_kebun || '')}">
         <td>${index + 1}</td>
         <td><span class="asset-tag">${this.escape(item.kode_kebun || '-')}</span></td>
-        <td><strong>${this.escape(item.nama_kebun || '-')}</strong></td>
+        <td>
+          <button type="button" class="kebun-name-link" data-kebun-action="open-inventaris"
+            data-kebun-nama="${this.escape(item.nama_kebun || '')}"
+            title="Lihat Data Inventaris di ${this.escape(item.nama_kebun || '')}">
+            ${this.escape(item.nama_kebun || '-')}
+          </button>
+        </td>
         <td>${this.getKebunCategoryBadge(item.kategori)}</td>
         <td>${this.countKaryawanAtLocation(item.nama_kebun)}</td>
         <td style="text-align: center;">
@@ -1561,6 +1573,13 @@ const App = {
               updatedAt: serverTimestamp()
             });
           }
+          const affectedHardware = State.hardware.filter(h => norm(h.lokasi) === norm(oldItem.nama_kebun));
+          for (const hw of affectedHardware) {
+            await updateDoc(doc(db, 'hardware', hw.id), {
+              lokasi: payload.nama_kebun,
+              updatedAt: serverTimestamp()
+            });
+          }
         }
       } else {
         await addDoc(collection(db, 'kebun'), payload);
@@ -1576,6 +1595,12 @@ const App = {
   editKebun(id) {
     const item = State.kebun.find(kebun => kebun.id === id);
     if (item) this.openKebunModal(item);
+  },
+
+  openInventarisForKebun(namaKebun) {
+    if (!namaKebun || State.assignedKebun) return;
+    this.inventoryLocationFilter = namaKebun;
+    this.navigateTo('inventaris');
   },
 
   async deleteKebun(id) {
@@ -1625,6 +1650,61 @@ const App = {
     options += '</optgroup>';
 
     select.innerHTML = options;
+  },
+
+  populateHardwareLokasiDropdown(selectedLokasi = '') {
+    const select = document.getElementById('hardware-lokasi');
+    if (!select) return;
+    let options = '<option value="">Pilih Lokasi / Kebun...</option>';
+    options += State.kebun.map(k =>
+      `<option value="${this.escape(k.nama_kebun)}">${this.escape(k.nama_kebun)}${k.kategori ? ` (${this.escape(k.kategori)})` : ''}</option>`
+    ).join('');
+    const selected = String(selectedLokasi || '').trim();
+    if (selected && !State.kebun.some(k => String(k.nama_kebun || '').trim().toLowerCase() === selected.toLowerCase())) {
+      options += `<option value="${this.escape(selected)}">${this.escape(selected)} (belum ada di Master Kebun)</option>`;
+    }
+    select.innerHTML = options;
+    if (selected) select.value = selected;
+  },
+
+  getHardwareAllocationType(item) {
+    if (!item) return 'individu';
+    if (item.tipe_alokasi === 'kantor' || item.tipe_alokasi === 'individu') {
+      return item.tipe_alokasi;
+    }
+    const holder = String(item.pemegang || '').trim().toLowerCase();
+    if (!holder || holder === 'kantor' || holder.startsWith('shared')) {
+      return 'kantor';
+    }
+    return 'individu';
+  },
+
+  getHardwareLocation(item) {
+    if (!item) return '';
+    if (this.getHardwareAllocationType(item) === 'kantor') {
+      return String(item.lokasi || '').trim();
+    }
+    const employee = this.findHardwareEmployee(item);
+    return String((employee && employee.lokasi) || item.lokasi || '').trim();
+  },
+
+  updateHardwareAllocationUI(tipe) {
+    const isKantor = tipe === 'kantor';
+    const pemegangGroup = document.getElementById('hardware-pemegang-group');
+    const pemegangSelect = document.getElementById('hardware-pemegang');
+    const lokasiGroup = document.getElementById('hardware-lokasi-group');
+    const lokasiSelect = document.getElementById('hardware-lokasi');
+
+    if (pemegangGroup) pemegangGroup.hidden = isKantor;
+    if (pemegangSelect) {
+      pemegangSelect.disabled = isKantor;
+      pemegangSelect.required = !isKantor;
+    }
+    if (lokasiGroup) lokasiGroup.hidden = !isKantor;
+    if (lokasiSelect) {
+      lokasiSelect.disabled = !isKantor;
+      lokasiSelect.required = isKantor;
+    }
   },
 
   updateMacPlaceholder(jenis) {
@@ -1772,6 +1852,11 @@ const App = {
     form.reset();
 
     this.populatePemegangDropdown(hardware ? hardware.pemegang : '');
+    const allocationType = hardware ? this.getHardwareAllocationType(hardware) : 'individu';
+    const existingLokasi = hardware ? this.getHardwareLocation(hardware) : '';
+    this.populateHardwareLokasiDropdown(existingLokasi);
+    document.getElementById('hardware-tipe-alokasi').value = allocationType;
+    this.updateHardwareAllocationUI(allocationType);
 
     if (hardware) {
       title.textContent = 'Edit Master Barang';
@@ -1781,7 +1866,11 @@ const App = {
       document.getElementById('hardware-merek').value = hardware.merek;
       document.getElementById('hardware-sn').value = hardware.sn;
       document.getElementById('hardware-mac').value = hardware.mac === '-' ? '' : (hardware.mac || '');
-      document.getElementById('hardware-pemegang').value = hardware.pemegang;
+      if (allocationType === 'individu') {
+        document.getElementById('hardware-pemegang').value = hardware.pemegang || '';
+      } else {
+        document.getElementById('hardware-lokasi').value = existingLokasi;
+      }
       document.getElementById('hardware-status').value = hardware.status;
       document.getElementById('hardware-tahun').value = hardware.tahun || '';
       document.getElementById('hardware-prosesor').value = hardware.prosesor || '';
@@ -1802,13 +1891,28 @@ const App = {
     if (!this.requireAdmin()) return;
     const id = document.getElementById('hardware-id').value;
     const rawMac = document.getElementById('hardware-mac').value.trim();
+    const tipeAlokasi = document.getElementById('hardware-tipe-alokasi').value === 'kantor' ? 'kantor' : 'individu';
+    let pemegang = '';
+    let lokasi = '';
+    if (tipeAlokasi === 'kantor') {
+      pemegang = 'Kantor';
+      lokasi = document.getElementById('hardware-lokasi').value.trim();
+    } else {
+      pemegang = document.getElementById('hardware-pemegang').value;
+      const emp = State.karyawan.find(k =>
+        String(k.nama || '').trim().toLowerCase() === String(pemegang || '').trim().toLowerCase()
+      );
+      lokasi = emp && emp.lokasi ? String(emp.lokasi).trim() : '';
+    }
     const payload = {
       kode: document.getElementById('hardware-kode').value.trim(),
       jenis: document.getElementById('hardware-jenis').value,
       merek: document.getElementById('hardware-merek').value.trim(),
       sn: document.getElementById('hardware-sn').value.trim(),
       mac: rawMac === '' ? '-' : rawMac,
-      pemegang: document.getElementById('hardware-pemegang').value,
+      tipe_alokasi: tipeAlokasi,
+      pemegang,
+      lokasi,
       status: document.getElementById('hardware-status').value,
       tahun: parseInt(document.getElementById('hardware-tahun').value, 10) || new Date().getFullYear(),
       prosesor: document.getElementById('hardware-prosesor').value.trim(),
@@ -1886,24 +1990,52 @@ const App = {
     }).join('');
   },
 
+  renderInventoryAllocationTabs() {
+    const container = document.getElementById('inventory-allocation-tabs');
+    if (!container) return;
+    container.querySelectorAll('[data-allocation]').forEach(tab => {
+      const isActive = tab.dataset.allocation === this.inventoryAllocationFilter;
+      tab.classList.toggle('active', isActive);
+      tab.setAttribute('aria-pressed', String(isActive));
+    });
+  },
+
   renderDataInventarisTable() {
     this.renderInventoryLocationTabs();
-    const tbody = document.getElementById('table-inventaris-body');
+    this.renderInventoryAllocationTabs();
+    const assetWrapper = document.getElementById('inventory-asset-table-wrapper');
+    const peopleWrapper = document.getElementById('inventory-people-wrapper');
     const keyword = this.inventorySearchQuery.trim().toLowerCase();
     const category = this.inventoryCategoryFilter;
     const locationFilter = String(State.assignedKebun || this.inventoryLocationFilter || 'all').trim().toLowerCase();
+    const allocationFilter = this.inventoryAllocationFilter || 'all';
+
+    if (allocationFilter === 'individu') {
+      if (assetWrapper) assetWrapper.hidden = true;
+      if (peopleWrapper) peopleWrapper.hidden = false;
+      this.renderInventoryPeopleTable(locationFilter, category, keyword);
+      return;
+    }
+
+    if (assetWrapper) assetWrapper.hidden = false;
+    if (peopleWrapper) peopleWrapper.hidden = true;
+
+    const tbody = document.getElementById('table-inventaris-body');
     const filtered = State.hardware.filter(item => {
       const employee = this.findHardwareEmployee(item);
+      const itemAllocation = this.getHardwareAllocationType(item);
+      const itemLocation = this.getHardwareLocation(item);
+      const matchAllocation = allocationFilter === 'all' || itemAllocation === allocationFilter;
       const matchLocation = locationFilter === 'all' ||
-        String(employee && employee.lokasi || '').trim().toLowerCase() === locationFilter;
+        itemLocation.toLowerCase() === locationFilter;
       const matchCategory = category === 'all' || this.getHardwareCategory(item).toLowerCase() === category.toLowerCase();
       const searchable = [
-        item.kode, item.jenis, item.merek, item.pemegang,
+        item.kode, item.jenis, item.merek, item.pemegang, itemLocation,
         item.prosesor, item.ram, item.penyimpanan, item.keterangan_teknis,
         employee && employee.nama, employee && employee.lokasi,
         employee && employee.jabatan
       ];
-      return matchLocation && matchCategory && searchable.some(value => String(value || '').toLowerCase().includes(keyword));
+      return matchAllocation && matchLocation && matchCategory && searchable.some(value => String(value || '').toLowerCase().includes(keyword));
     });
 
     document.getElementById('showing-inventaris').textContent =
@@ -1916,12 +2048,18 @@ const App = {
 
     tbody.innerHTML = filtered.map(item => {
       const employee = this.findHardwareEmployee(item);
+      const isKantor = this.getHardwareAllocationType(item) === 'kantor';
+      const itemLocation = this.getHardwareLocation(item);
+      const holderHtml = isKantor
+        ? `<strong>${this.escape(item.pemegang || 'Kantor')}</strong><span class="badge-office-tag">Kantor</span>`
+        : `<strong>${this.escape(item.pemegang || '-')}</strong>`;
+      const jabatanText = isKantor ? 'Fasilitas Bersama' : (employee && employee.jabatan || '-');
       return `
         <tr>
           <td><span class="asset-tag">${this.escape(item.kode || '-')}</span></td>
-          <td><strong>${this.escape(item.pemegang || '-')}</strong></td>
-          <td>${this.escape(employee && employee.lokasi || '-')}</td>
-          <td>${this.escape(employee && employee.jabatan || '-')}</td>
+          <td>${holderHtml}</td>
+          <td>${this.escape(itemLocation || '-')}</td>
+          <td>${this.escape(jabatanText)}</td>
           <td class="inventory-item-name">${this.escape(this.getHardwareCategory(item))} ${this.escape(item.merek || '')}</td>
           <td>${this.getStatusBadge(item.status)}</td>
           <td class="inventory-actions-cell">
@@ -1937,6 +2075,115 @@ const App = {
     }).join('');
   },
 
+  renderInventoryPeopleTable(locationFilter, category, keyword) {
+    const tbody = document.getElementById('table-inventaris-people-body');
+    if (!tbody) return;
+    const norm = value => String(value || '').trim().toLowerCase();
+
+    const rows = State.karyawan
+      .filter(emp => locationFilter === 'all' || norm(emp.lokasi) === locationFilter)
+      .map(emp => {
+        const empName = norm(emp.nama);
+        const empAssets = State.hardware.filter(item => {
+          if (this.getHardwareAllocationType(item) !== 'individu') return false;
+          if (norm(item.pemegang) !== empName) return false;
+          return category === 'all' || this.getHardwareCategory(item).toLowerCase() === category.toLowerCase();
+        });
+        return { emp, assets: empAssets };
+      })
+      .filter(({ emp, assets }) => {
+        if (category !== 'all' && assets.length === 0) return false;
+        if (!keyword) return true;
+        const matchEmp = [emp.nama, emp.nik, emp.jabatan, emp.lokasi, this.getKaryawanDepartemen(emp)]
+          .some(value => norm(value).includes(keyword));
+        const matchAsset = assets.some(item =>
+          [item.kode, item.jenis, item.merek, item.sn, item.prosesor, item.ram, item.penyimpanan, item.keterangan_teknis]
+            .some(value => norm(value).includes(keyword))
+        );
+        return matchEmp || matchAsset;
+      });
+
+    const totalAssets = rows.reduce((sum, entry) => sum + entry.assets.length, 0);
+    const showingEl = document.getElementById('showing-inventaris-people');
+    if (showingEl) {
+      showingEl.textContent = `Menampilkan ${rows.length} karyawan (${totalAssets} aset individu)`;
+    }
+
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center inventory-table-empty">Tidak ada data karyawan yang cocok di lokasi ini.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rows.map(({ emp, assets }) => {
+      const id = this.escape(emp.id);
+      const expanded = this.expandedInventoryEmployeeIds.has(emp.id);
+      const detailId = `inventory-person-detail-${id}`;
+      const assetSummaryNames = [...new Set(assets.map(item => this.getHardwareCategory(item)).filter(Boolean))].join(', ');
+      const summaryHtml = assets.length > 0
+        ? `<div class="inventory-person-summary"><span class="badge badge-success">${assets.length} unit</span><span class="inventory-person-summary-items">${this.escape(assetSummaryNames)}</span></div>`
+        : '<span class="badge-inventory-status no-inventory">Belum ada aset</span>';
+
+      const assetsTableHtml = assets.length === 0
+        ? '<p style="margin: 0; font-size: 0.82rem; color: var(--text-muted);">Belum ada perangkat IT individu yang tercatat untuk karyawan ini.</p>'
+        : `
+          <table class="inventory-person-assets-table">
+            <thead>
+              <tr>
+                <th>Kode Aset</th>
+                <th>Inventaris IT</th>
+                <th>Tahun</th>
+                <th>Kondisi</th>
+                <th style="text-align: center;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${assets.map(asset => `
+                <tr>
+                  <td><span class="asset-tag">${this.escape(asset.kode || '-')}</span></td>
+                  <td><strong>${this.escape(this.getHardwareCategory(asset))}</strong> ${this.escape(asset.merek || '')}</td>
+                  <td>${this.escape(asset.tahun || asset.tahun_perolehan || '-')}</td>
+                  <td>${this.getStatusBadge(asset.status)}</td>
+                  <td style="text-align: center;">
+                    <button type="button" class="inventory-view-button" title="Lihat detail aset"
+                      aria-label="Lihat detail ${this.escape(asset.kode)}"
+                      data-inventory-action="view" data-id="${this.escape(asset.id)}">
+                      ${this.actionIcon('eye')}
+                      <span>View</span>
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+
+      return `
+        <tr class="employee-summary-row${expanded ? ' is-expanded' : ''}">
+          <td class="employee-expand-cell">
+            <button type="button" class="employee-expand-button" data-inventory-person-toggle="${id}"
+              aria-expanded="${expanded}" aria-controls="${detailId}"
+              title="${expanded ? 'Tutup' : 'Lihat'} daftar aset ${this.escape(emp.nama)}"
+              aria-label="${expanded ? 'Tutup' : 'Lihat'} daftar aset ${this.escape(emp.nama)}">
+              ${this.actionIcon('chevron')}
+            </button>
+          </td>
+          <td>
+            <button type="button" class="inventory-person-name-btn" data-inventory-person-toggle="${id}"
+              aria-expanded="${expanded}" aria-controls="${detailId}">
+              ${this.escape(emp.nama || '-')}
+            </button>
+          </td>
+          <td>${this.escape(emp.lokasi || '-')}</td>
+          <td>${this.escape(emp.jabatan || '-')}</td>
+          <td>${summaryHtml}</td>
+        </tr>
+        <tr class="inventory-person-detail-row${expanded ? ' is-expanded' : ''}" id="${detailId}">
+          <td colspan="5">${assetsTableHtml}</td>
+        </tr>
+      `;
+    }).join('');
+  },
+
   openInventoryDetail(id) {
     const item = State.hardware.find(asset => asset.id === id);
     if (!item) {
@@ -1944,15 +2191,16 @@ const App = {
       return;
     }
     const employee = this.findHardwareEmployee(item);
+    const isKantor = this.getHardwareAllocationType(item) === 'kantor';
     const detailValues = {
       'inventory-detail-code': item.kode,
       'inventory-detail-type': this.getHardwareCategory(item),
       'inventory-detail-model': item.merek,
-      'inventory-detail-holder': item.pemegang,
+      'inventory-detail-holder': isKantor ? `${item.pemegang || 'Kantor'} (Fasilitas Bersama)` : item.pemegang,
       'inventory-detail-nik': employee && employee.nik,
-      'inventory-detail-position': employee && employee.jabatan,
-      'inventory-detail-location': employee && employee.lokasi,
-      'inventory-detail-department': employee && this.getKaryawanDepartemen(employee),
+      'inventory-detail-position': isKantor ? 'Fasilitas Bersama' : (employee && employee.jabatan),
+      'inventory-detail-location': this.getHardwareLocation(item),
+      'inventory-detail-department': isKantor ? 'Kantor' : (employee && this.getKaryawanDepartemen(employee)),
       'inventory-detail-year': item.tahun || item.tahun_perolehan,
       'inventory-detail-processor': item.prosesor,
       'inventory-detail-ram': item.ram,
@@ -3439,6 +3687,9 @@ const App = {
     document.getElementById('hardware-jenis').addEventListener('change', (e) => {
       this.updateMacPlaceholder(e.target.value);
     });
+    document.getElementById('hardware-tipe-alokasi').addEventListener('change', (e) => {
+      this.updateHardwareAllocationUI(e.target.value);
+    });
 
     document.querySelectorAll('[data-close]').forEach(btn => {
       btn.addEventListener('click', () => this.closeModal(btn.dataset.close));
@@ -3483,18 +3734,48 @@ const App = {
     });
 
     document.getElementById('table-kebun-body').addEventListener('click', (e) => {
-      const button = e.target.closest('[data-kebun-action]');
-      if (!button) return;
-      const { id } = button.dataset;
-      const action = button.dataset.kebunAction;
-      if (action === 'edit') this.editKebun(id);
-      if (action === 'delete') this.deleteKebun(id);
+      const button = e.target.closest('[data-kebun-action="edit"], [data-kebun-action="delete"]');
+      if (button) {
+        const { id } = button.dataset;
+        const action = button.dataset.kebunAction;
+        if (action === 'edit') this.editKebun(id);
+        if (action === 'delete') this.deleteKebun(id);
+        return;
+      }
+      const openTarget = e.target.closest('[data-kebun-action="open-inventaris"], tr[data-kebun-nama]');
+      if (openTarget && openTarget.dataset.kebunNama) {
+        this.openInventarisForKebun(openTarget.dataset.kebunNama);
+      }
     });
 
     document.getElementById('inventory-location-tabs').addEventListener('click', (e) => {
       const tab = e.target.closest('[data-location]');
       if (!tab || State.assignedKebun) return;
       this.inventoryLocationFilter = tab.dataset.location;
+      this.renderDataInventarisTable();
+    });
+
+    document.getElementById('inventory-allocation-tabs').addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-allocation]');
+      if (!tab) return;
+      this.inventoryAllocationFilter = tab.dataset.allocation;
+      this.renderDataInventarisTable();
+    });
+
+    document.getElementById('table-inventaris-people-body').addEventListener('click', (e) => {
+      const viewBtn = e.target.closest('[data-inventory-action="view"]');
+      if (viewBtn) {
+        this.openInventoryDetail(viewBtn.dataset.id);
+        return;
+      }
+      const toggleBtn = e.target.closest('[data-inventory-person-toggle]');
+      if (!toggleBtn) return;
+      const empId = toggleBtn.dataset.inventoryPersonToggle;
+      if (this.expandedInventoryEmployeeIds.has(empId)) {
+        this.expandedInventoryEmployeeIds.delete(empId);
+      } else {
+        this.expandedInventoryEmployeeIds.add(empId);
+      }
       this.renderDataInventarisTable();
     });
 

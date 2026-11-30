@@ -512,6 +512,7 @@
                 <option value="PC">PC</option>
                 <option value="Printer">Printer</option>
                 <option value="UPS">UPS</option>
+                <option value="Fingerprint">Fingerprint</option>
               </select>
             </label>
           </div>
@@ -522,7 +523,16 @@
           <div class="filter-tabs inventory-location-tabs" id="inventory-location-tabs" role="group" aria-labelledby="inventory-location-label"></div>
         </div>
 
-        <div class="table-wrapper inventory-table-wrapper">
+        <div class="inventory-location-bar inventory-allocation-bar">
+          <span class="inventory-location-label" id="inventory-allocation-label">Tipe Alokasi</span>
+          <div class="filter-tabs inventory-allocation-tabs" id="inventory-allocation-tabs" role="group" aria-labelledby="inventory-allocation-label">
+            <button type="button" class="filter-tab active" data-allocation="all" aria-pressed="true">Semua</button>
+            <button type="button" class="filter-tab" data-allocation="individu" aria-pressed="false">Berdasarkan Orang</button>
+            <button type="button" class="filter-tab" data-allocation="kantor" aria-pressed="false">Berdasarkan Kantor</button>
+          </div>
+        </div>
+
+        <div class="table-wrapper inventory-table-wrapper" id="inventory-asset-table-wrapper">
           <div class="table-scroll inventory-table-scroll">
             <table class="table-data-inventaris">
               <colgroup>
@@ -550,6 +560,26 @@
           </div>
           <div class="table-footer">
             <div class="showing" id="showing-inventaris">Menampilkan 0 inventaris</div>
+          </div>
+        </div>
+
+        <div class="table-wrapper inventory-people-wrapper" id="inventory-people-wrapper" hidden>
+          <div class="table-scroll">
+            <table class="table-inventaris-people">
+              <thead>
+                <tr>
+                  <th style="width: 44px;" aria-label="Detail"></th>
+                  <th>Nama Karyawan</th>
+                  <th>Lokasi Kerja</th>
+                  <th>Jabatan</th>
+                  <th>Ringkasan Inventaris IT</th>
+                </tr>
+              </thead>
+              <tbody id="table-inventaris-people-body"></tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <div class="showing" id="showing-inventaris-people">Menampilkan 0 karyawan</div>
           </div>
         </div>
       </div>
@@ -1082,6 +1112,7 @@
                 <option value="Monitor">Monitor</option>
                 <option value="Scanner">Scanner</option>
                 <option value="Proyektor">Proyektor</option>
+                <option value="Fingerprint">Fingerprint</option>
               </select>
             </div>
             <div class="form-group">
@@ -1097,8 +1128,19 @@
               <input type="text" id="hardware-mac" placeholder="Contoh: AA:BB:CC:11:22:33">
             </div>
             <div class="form-group">
+              <label for="hardware-tipe-alokasi">Tipe Kepemilikan / Alokasi <span style="color:var(--danger)">*</span></label>
+              <select id="hardware-tipe-alokasi" required>
+                <option value="individu">Per Orang / Karyawan</option>
+                <option value="kantor">Kantor / Fasilitas Bersama</option>
+              </select>
+            </div>
+            <div class="form-group" id="hardware-pemegang-group">
               <label for="hardware-pemegang">Pemegang Perangkat (PIC) <span style="color:var(--danger)">*</span></label>
               <select id="hardware-pemegang" required></select>
+            </div>
+            <div class="form-group" id="hardware-lokasi-group" hidden>
+              <label for="hardware-lokasi">Lokasi / Kebun <span style="color:var(--danger)">*</span></label>
+              <select id="hardware-lokasi" disabled></select>
             </div>
             <div class="form-group">
               <label for="hardware-status">Kondisi / Status <span style="color:var(--danger)">*</span></label>
