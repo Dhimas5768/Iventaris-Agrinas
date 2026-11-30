@@ -543,7 +543,7 @@ body.role-user-kebun #inventory-location-label,
 .unit-selector-subtitle {
   margin: 4px 0 0;
   font-size: 0.8rem;
-  color: var(--text-muted);
+  color: #ffffff;
 }
 
 .unit-primary-grid {
