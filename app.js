@@ -1541,36 +1541,6 @@ const App = {
     this.openModal('modal-karyawan');
   },
 
-  openDummyKeraniModal() {
-    if (!this.requireManager()) return;
-    this.openKaryawanModal(null);
-    const existingNiks = new Set(Raw.karyawan.map(k => String(k.nik || '').trim().toUpperCase()));
-    let seq = 1;
-    let dummyNik = 'AG-KRN-001';
-    while (existingNiks.has(dummyNik)) {
-      seq += 1;
-      dummyNik = `AG-KRN-${String(seq).padStart(3, '0')}`;
-    }
-    const defaultLoc = State.itSelectedUnit
-      || (State.kebun.find(k => String(k.nama_kebun || '').toLowerCase() === 'ledo 1')?.nama_kebun)
-      || (State.kebun[0]?.nama_kebun)
-      || 'Ledo 1';
-
-    document.getElementById('modal-karyawan-title').textContent = 'Tambah Master Karyawan (Contoh Kerani Dummy)';
-    document.getElementById('karyawan-nik').value = dummyNik;
-    document.getElementById('karyawan-nama').value = `Slamet Widodo (Dummy ${seq})`;
-    this.populateKaryawanJabatanDropdown('Kerani');
-    document.getElementById('karyawan-jabatan').value = 'Kerani';
-    document.getElementById('karyawan-departemen').value = 'Operasional Kebun';
-    this.populateKaryawanLokasiDropdown(defaultLoc);
-    document.getElementById('karyawan-lokasi').value = defaultLoc;
-    document.getElementById('karyawan-status-karyawan').value = 'Karyawan Tetap';
-    document.getElementById('karyawan-status-inventaris').value = 'Tidak';
-    document.getElementById('karyawan-keterangan-inventaris').value = 'Data dummy Kerani untuk pengujian sistem.';
-    document.getElementById('karyawan-status-jabatan').value = 'Karyawan Tetap';
-    this.updateKaryawanInventorySuggestion();
-  },
-
   async saveKaryawan(e) {
     e.preventDefault();
     if (!this.requireManager()) return;
@@ -4364,7 +4334,6 @@ const App = {
     });
 
     document.getElementById('btn-tambah-karyawan').addEventListener('click', () => this.openKaryawanModal());
-    document.getElementById('btn-isi-dummy-kerani').addEventListener('click', () => this.openDummyKeraniModal());
     document.getElementById('btn-tambah-hardware').addEventListener('click', () => this.openHardwareModal());
     document.getElementById('btn-tambah-network').addEventListener('click', () => this.openNetworkModal());
     document.getElementById('btn-tambah-kendaraan').addEventListener('click', () => this.openKendaraanModal());
