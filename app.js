@@ -672,17 +672,13 @@ const App = {
     const normalizedValue = String(value || '').trim().toLowerCase();
     if (!normalizedValue) return null;
 
-    const snapshots = await Promise.all(
-      collectionNames.map(collectionName => getDocs(collection(db, collectionName)))
-    );
-
-    for (let index = 0; index < collectionNames.length; index += 1) {
-      const collectionName = collectionNames[index];
-      const duplicate = snapshots[index].docs.find(record => {
+    for (const collectionName of collectionNames) {
+      const list = Array.isArray(Raw[collectionName]) ? Raw[collectionName] : [];
+      const duplicate = list.find(record => {
         if (collectionName === excludedCollection && record.id === excludedId) return false;
-        return String(record.data()[fieldName] || '').trim().toLowerCase() === normalizedValue;
+        return String(record[fieldName] || '').trim().toLowerCase() === normalizedValue;
       });
-      if (duplicate) return { collectionName, record: duplicate.data() };
+      if (duplicate) return { collectionName, record: duplicate };
     }
     return null;
   },
@@ -691,25 +687,25 @@ const App = {
   async seedIfEmpty() {
     if (!this.isAdmin()) return;
     try {
-      const kSnap = await getDocs(collection(db, 'karyawan'));
+      const kSnap = await getDocs(query(collection(db, 'karyawan'), limit(1)));
       if (kSnap.empty) {
         for (const item of DEFAULT_KARYAWAN) {
           await addDoc(collection(db, 'karyawan'), { ...item, updatedAt: serverTimestamp() });
         }
       }
-      const hSnap = await getDocs(collection(db, 'hardware'));
+      const hSnap = await getDocs(query(collection(db, 'hardware'), limit(1)));
       if (hSnap.empty) {
         for (const item of DEFAULT_HARDWARE) {
           await addDoc(collection(db, 'hardware'), { ...item, updatedAt: serverTimestamp() });
         }
       }
-      const nSnap = await getDocs(collection(db, 'network'));
+      const nSnap = await getDocs(query(collection(db, 'network'), limit(1)));
       if (nSnap.empty) {
         for (const item of DEFAULT_NETWORK) {
           await addDoc(collection(db, 'network'), { ...item, updatedAt: serverTimestamp() });
         }
       }
-      const bSnap = await getDocs(collection(db, 'kebun'));
+      const bSnap = await getDocs(query(collection(db, 'kebun'), limit(1)));
       if (bSnap.empty) {
         for (const item of DEFAULT_KEBUN) {
           await addDoc(collection(db, 'kebun'), { ...item, updatedAt: serverTimestamp() });
@@ -755,14 +751,16 @@ const App = {
     const unsubKaryawan = onSnapshot(collection(db, 'karyawan'), (snapshot) => {
       Raw.karyawan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
-      this.renderAll();
+      this.renderCurrentView();
+      this.renderDataUpdateStamp();
     });
 
     const unsubHardware = onSnapshot(collection(db, 'hardware'), (snapshot) => {
       Raw.hardware = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       State.hardwareLoaded = true;
-      this.renderAll();
+      this.renderCurrentView();
+      this.renderDataUpdateStamp();
       this.resolveAssetDeepLink();
     });
 
@@ -770,14 +768,16 @@ const App = {
       Raw.network = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       State.networkLoaded = true;
-      this.renderAll();
+      this.renderCurrentView();
+      this.renderDataUpdateStamp();
       this.resolveAssetDeepLink();
     });
 
     const unsubKendaraan = onSnapshot(collection(db, 'kendaraan'), (snapshot) => {
       Raw.kendaraan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
-      this.renderAll();
+      this.renderCurrentView();
+      this.renderDataUpdateStamp();
     }, (error) => {
       console.error('Gagal menyinkronkan data kendaraan:', error);
     });
@@ -785,7 +785,8 @@ const App = {
     const unsubKehadiran = onSnapshot(collection(db, 'kehadiran'), (snapshot) => {
       Raw.kehadiran = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
-      this.renderAll();
+      this.renderCurrentView();
+      this.renderDataUpdateStamp();
     }, (error) => {
       console.error('Gagal menyinkronkan data kehadiran:', error);
     });
@@ -795,7 +796,9 @@ const App = {
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_kebun || '').localeCompare(String(b.nama_kebun || ''), 'id', { numeric: true }));
       this.applyDataScope();
-      this.renderAll();
+      this.populateKebunUserSelect();
+      this.renderCurrentView();
+      this.renderDataUpdateStamp();
     }, (error) => {
       console.error('Gagal menyinkronkan data kebun:', error);
     });
