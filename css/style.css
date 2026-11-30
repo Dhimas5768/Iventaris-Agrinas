@@ -1240,6 +1240,113 @@ table {
   }
 }
 
+.inventory-allocation-bar {
+  margin-top: -4px;
+}
+
+.inventory-people-wrapper[hidden],
+.inventory-table-wrapper[hidden],
+#hardware-pemegang-group[hidden],
+#hardware-lokasi-group[hidden] {
+  display: none !important;
+}
+
+.table-inventaris-people {
+  width: 100%;
+  min-width: 640px;
+}
+
+.inventory-person-name-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--primary);
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.16s ease;
+}
+
+.inventory-person-name-btn:hover {
+  text-decoration: underline;
+}
+
+.inventory-person-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inventory-person-summary-items {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.inventory-person-detail-row {
+  display: none;
+  background: var(--bg-body);
+}
+
+.inventory-person-detail-row.is-expanded {
+  display: table-row;
+}
+
+.inventory-person-detail-row > td {
+  padding: 12px 16px 14px 48px !important;
+}
+
+.inventory-person-assets-table {
+  width: 100%;
+  min-width: 520px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.inventory-person-assets-table th,
+.inventory-person-assets-table td {
+  padding: 8px 12px;
+  font-size: 0.8rem;
+}
+
+.kebun-clickable-row {
+  cursor: pointer;
+}
+
+.kebun-clickable-row:hover td {
+  background: var(--surface-soft);
+}
+
+.kebun-name-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.kebun-name-link:hover {
+  text-decoration: underline;
+}
+
+.badge-office-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--surface-info);
+  color: var(--text-info);
+  vertical-align: middle;
+}
+
 .table-data-inventaris .inventory-code-column { width: 14%; }
 .table-data-inventaris .inventory-holder-column { width: 20%; }
 .table-data-inventaris .inventory-location-column { width: 12%; }
