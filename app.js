@@ -65,6 +65,19 @@ const USER_PROFILE_BY_EMAIL = {
 };
 const ROLE_USER_KEBUN = 'user_kebun';
 const USER_KEBUN_LABEL = 'User Kebun';
+const IT_ROLE_NAMES = new Set(['Admin Agrinas', 'IT / Admin IT', 'Manajer IT']);
+const EDIT_ROLE_NAMES = new Set([
+  'Pimpinan',
+  'HRD',
+  'Admin Produksi',
+  'Admin Payroll',
+  'Admin Tanaman',
+  'Asisten Keuangan',
+  'Asisten Keuangan PKS',
+  'Manager Unit Pabrik',
+  'Asset Keuangan'
+]);
+const VIEW_ONLY_ROLE_NAMES = new Set(['Kerani', 'User Kebun']);
 // Pemetaan awal akun User Kebun -> nama kebun (dapat ditambah lewat Pengaturan oleh Admin)
 const DEFAULT_KEBUN_USERS = {
   'ledo1@agrinas.co.id': 'Ledo 1',
@@ -72,9 +85,10 @@ const DEFAULT_KEBUN_USERS = {
   'ledo3@agrinas.co.id': 'Ledo 3',
   'pks@agrinas.co.id': 'PKS'
 };
-const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'pengaturan'];
+const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
+const IT_ONLY_VIEWS = ['jabatan'];
 const KEBUN_USER_HOME_VIEW = 'inventaris';
-const ACCESS_DENIED_MESSAGE = 'Akses ditolak. Portal ini hanya dapat diakses oleh Admin Agrinas, Pimpinan, HRD, dan Manajer IT.';
+const ACCESS_DENIED_MESSAGE = 'Akses ditolak. Akun Anda belum terdaftar dalam daftar peran resmi portal inventaris Agrinas.';
 const DEFAULT_IT_SUPPORT_PHONE = '6282138098917';
 const AUDIT_SIGNATURE_ADMIN_KEY = 'agrinas.auditSignature.admin';
 const AUDIT_SIGNATURE_MANAGER_KEY = 'agrinas.auditSignature.manager';
@@ -124,6 +138,18 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'PKS', nama_kebun: 'PKS', kategori: 'PKS' }
 ];
 
+const DEFAULT_JABATAN = [
+  { kode_jabatan: 'IT-ADM', nama_jabatan: 'IT / Admin IT', level_akses: 'it', keterangan: 'Akses penuh seluruh sistem, Master Jabatan, manajemen akun/role, dan pilih unit operasional' },
+  { kode_jabatan: 'ADM-PRD', nama_jabatan: 'Admin Produksi', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data operasional produksi' },
+  { kode_jabatan: 'ADM-PYR', nama_jabatan: 'Admin Payroll', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data administrasi payroll' },
+  { kode_jabatan: 'ADM-TNM', nama_jabatan: 'Admin Tanaman', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data operasional tanaman' },
+  { kode_jabatan: 'AST-KEU', nama_jabatan: 'Asisten Keuangan', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data administrasi keuangan' },
+  { kode_jabatan: 'AST-KEU-PKS', nama_jabatan: 'Asisten Keuangan PKS', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data keuangan unit PKS' },
+  { kode_jabatan: 'MGR-PBR', nama_jabatan: 'Manager Unit Pabrik', level_akses: 'edit', keterangan: 'Mengawasi dan mengelola data unit pabrik (PKS)' },
+  { kode_jabatan: 'AST-AST', nama_jabatan: 'Asset Keuangan', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data aset keuangan' },
+  { kode_jabatan: 'KRN', nama_jabatan: 'Kerani', level_akses: 'view', keterangan: 'Akses lihat saja sesuai lokasi unit kerja' }
+];
+
 // =======================================================================
 // 3. STATE & REAL-TIME LISTENERS FIRESTORE
 // =======================================================================
@@ -133,12 +159,14 @@ const State = {
   userRoles: { ...DEFAULT_USER_ROLES },
   kebunUsers: { ...DEFAULT_KEBUN_USERS },
   assignedKebun: '',
+  itSelectedUnit: '',
   activeRole: '',
   itSupportPhone: DEFAULT_IT_SUPPORT_PHONE,
   karyawan: [],
   hardware: [],
   network: [],
   kebun: [],
+  jabatan: [],
   kendaraan: [],
   kehadiran: [],
   activityLogs: [],
@@ -154,7 +182,8 @@ const Raw = {
   network: [],
   kendaraan: [],
   kehadiran: [],
-  kebun: []
+  kebun: [],
+  jabatan: []
 };
 
 const App = {
@@ -167,6 +196,8 @@ const App = {
   inventorySearchQuery: '',
   inventoryLocationFilter: 'all',
   inventoryAllocationFilter: 'all',
+  jabatanSearchQuery: '',
+  itUnitPrompted: false,
   expandedInventoryEmployeeIds: new Set(),
   expandedHardwareIds: new Set(),
   attendanceDateFilter: '',
@@ -205,9 +236,12 @@ const App = {
         this.navigateTo(State.assignedKebun ? KEBUN_USER_HOME_VIEW : 'dashboard');
         await this.seedIfEmpty();
         this.startRealtimeListeners();
+        if (this.isITUser(user) && !this.itUnitPrompted) {
+          this.openUnitSelectorModal(true);
+        }
       } else {
         State.user = null;
-        document.body.classList.remove('role-viewer', 'role-non-admin');
+        document.body.classList.remove('role-viewer', 'role-non-admin', 'role-non-it');
         this.stopRealtimeListeners();
         this.renderAll();
         loginOverlay.style.display = 'flex';
@@ -247,7 +281,7 @@ const App = {
     alertBox.textContent = ACCESS_DENIED_MESSAGE;
     alertBox.style.display = 'block';
     State.user = null;
-    document.body.classList.remove('role-viewer', 'role-non-admin');
+    document.body.classList.remove('role-viewer', 'role-non-admin', 'role-non-it');
     this.stopRealtimeListeners();
     this.renderAll();
     if (activeUser) {
@@ -295,8 +329,9 @@ const App = {
 
   updateRoleUI(user) {
     const isAdmin = this.isAdmin(user);
+    const isIT = this.isITUser(user);
     const canManage = this.canManageData(user);
-    const assignedKebun = canManage ? '' : this.getAssignedKebun(user);
+    const assignedKebun = isIT ? '' : this.getAssignedKebun(user);
     const email = user && user.email ? user.email.trim().toLowerCase() : '';
     const roleLabel = (USER_PROFILE_BY_EMAIL[email] && USER_PROFILE_BY_EMAIL[email].role) || this.getUserRole(user);
     const headerRole = document.getElementById('header-user-role');
@@ -307,20 +342,23 @@ const App = {
     headerRole.classList.toggle('role-viewer', !canManage);
     document.body.classList.toggle('role-viewer', !canManage);
     document.body.classList.toggle('role-non-admin', !isAdmin);
+    document.body.classList.toggle('role-non-it', !isIT);
     accountRole.textContent = assignedKebun ? `${roleLabel} (${assignedKebun})` : roleLabel;
     accountRole.classList.toggle('badge-success', canManage);
     accountRole.classList.toggle('badge-info', !canManage);
 
-    // Role & kebun aktif: User Kebun hanya melihat data kebun yang ditetapkan
-    document.body.classList.toggle('role-user-kebun', Boolean(assignedKebun));
-    State.activeRole = isAdmin ? 'admin' : (canManage ? 'pengelola' : (assignedKebun ? ROLE_USER_KEBUN : 'viewer'));
+    // Role & kebun aktif: User Kebun (view-only) hanya melihat data kebun yang ditetapkan
+    const isUserKebunViewOnly = Boolean(assignedKebun) && !canManage;
+    document.body.classList.toggle('role-user-kebun', isUserKebunViewOnly);
+    State.activeRole = isIT ? 'it' : (canManage ? 'edit' : (isUserKebunViewOnly ? ROLE_USER_KEBUN : 'view'));
     if (State.assignedKebun !== assignedKebun) {
       State.assignedKebun = assignedKebun;
       this.applyDataScope();
       this.renderAll();
     }
-    if (assignedKebun && this.resolveAllowedView(this.currentView) !== this.currentView) {
-      this.navigateTo(KEBUN_USER_HOME_VIEW);
+    this.updateHeaderUnitIndicator(isIT);
+    if (this.resolveAllowedView(this.currentView) !== this.currentView) {
+      this.navigateTo(this.resolveAllowedView(this.currentView));
     }
   },
 
@@ -332,10 +370,37 @@ const App = {
     );
   },
 
-  canManageData(user = State.user) {
+  isITUser(user = State.user) {
     if (!user || !user.email) return false;
+    if (this.isAdmin(user)) return true;
     const email = user.email.trim().toLowerCase();
-    return this.isAdmin(user) || Boolean(State.userRoles[email]);
+    const role = State.userRoles[email] || '';
+    if (IT_ROLE_NAMES.has(role)) return true;
+    const jabatanDoc = Raw.jabatan.find(j => String(j.nama_jabatan || '').trim().toLowerCase() === role.toLowerCase());
+    return Boolean(jabatanDoc && jabatanDoc.level_akses === 'it');
+  },
+
+  getAccessLevel(user = State.user) {
+    if (!user || !user.email) return '';
+    if (this.isITUser(user)) return 'it';
+    const email = user.email.trim().toLowerCase();
+    const role = State.userRoles[email] || '';
+    if (role) {
+      if (EDIT_ROLE_NAMES.has(role)) return 'edit';
+      if (VIEW_ONLY_ROLE_NAMES.has(role)) return 'view';
+      const jabatanDoc = Raw.jabatan.find(j => String(j.nama_jabatan || '').trim().toLowerCase() === role.toLowerCase());
+      if (jabatanDoc && (jabatanDoc.level_akses === 'edit' || jabatanDoc.level_akses === 'view' || jabatanDoc.level_akses === 'it')) {
+        return jabatanDoc.level_akses;
+      }
+      return 'edit';
+    }
+    if (State.kebunUsers[email]) return 'view';
+    return '';
+  },
+
+  canManageData(user = State.user) {
+    const level = this.getAccessLevel(user);
+    return level === 'it' || level === 'edit';
   },
 
   getUserRole(user = State.user) {
@@ -346,17 +411,83 @@ const App = {
     return State.kebunUsers[email] ? USER_KEBUN_LABEL : '';
   },
 
-  // Nama kebun yang ditetapkan untuk akun User Kebun ('' jika bukan User Kebun)
+  // Nama kebun yang ditetapkan untuk akun User Kebun / unit spesifik ('' jika lintas unit)
   getAssignedKebun(user = State.user) {
     if (!user || !user.email) return '';
     const email = user.email.trim().toLowerCase();
-    if (State.adminEmails.includes(email) || State.userRoles[email]) return '';
-    return String(State.kebunUsers[email] || '').trim();
+    if (this.isITUser(user)) return '';
+    if (State.kebunUsers[email]) return String(State.kebunUsers[email]).trim();
+    const role = State.userRoles[email] || '';
+    if (role === 'Asisten Keuangan PKS' || role === 'Manager Unit Pabrik') return 'PKS';
+    return '';
   },
 
   resolveAllowedView(viewId) {
-    if (State.assignedKebun && KEBUN_USER_RESTRICTED_VIEWS.includes(viewId)) return KEBUN_USER_HOME_VIEW;
+    if (!this.isITUser() && IT_ONLY_VIEWS.includes(viewId)) {
+      return State.assignedKebun && !this.canManageData() ? KEBUN_USER_HOME_VIEW : 'dashboard';
+    }
+    if (State.assignedKebun && !this.canManageData() && KEBUN_USER_RESTRICTED_VIEWS.includes(viewId)) {
+      return KEBUN_USER_HOME_VIEW;
+    }
     return viewId;
+  },
+
+  updateHeaderUnitIndicator(isIT = this.isITUser()) {
+    const btn = document.getElementById('btn-switch-unit');
+    const label = document.getElementById('header-active-unit-label');
+    if (!btn) return;
+    btn.hidden = !isIT;
+    if (label) {
+      label.textContent = State.itSelectedUnit || 'Semua Unit';
+    }
+  },
+
+  openUnitSelectorModal(isInitialPrompt = false) {
+    if (!this.isITUser()) return;
+    const modal = document.getElementById('modal-select-unit');
+    const closeBtn = document.getElementById('btn-close-select-unit');
+    const subunitPanel = document.getElementById('it-subunit-panel');
+    const subunitGrid = document.getElementById('it-subunit-options');
+    if (!modal) return;
+
+    modal.dataset.lockOutside = isInitialPrompt ? 'true' : 'false';
+    if (closeBtn) closeBtn.hidden = isInitialPrompt;
+
+    // Render sub-unit Kebun secara dinamis dari Master Kebun (fallback Ledo 1, Ledo 2, Ledo 3)
+    const kebunList = Raw.kebun
+      .filter(k => String(k.kategori || '').toLowerCase() === 'kebun')
+      .map(k => k.nama_kebun)
+      .filter(Boolean);
+    const subUnits = kebunList.length ? kebunList : ['Ledo 1', 'Ledo 2', 'Ledo 3'];
+    if (subunitGrid) {
+      subunitGrid.innerHTML = subUnits.map(name => `
+        <button type="button" class="unit-subunit-btn${State.itSelectedUnit === name ? ' is-active' : ''}" data-unit-direct="${this.escape(name)}">${this.escape(name)}</button>
+      `).join('');
+    }
+
+    const isCurrentlyKebun = subUnits.includes(State.itSelectedUnit);
+    if (subunitPanel) subunitPanel.hidden = !isCurrentlyKebun;
+    modal.querySelectorAll('.unit-option-card').forEach(card => {
+      const matchKebun = card.dataset.unitCategory === 'Kebun' && isCurrentlyKebun;
+      const matchPks = card.dataset.unitDirect === 'PKS' && State.itSelectedUnit === 'PKS';
+      const matchAll = card.dataset.unitDirect === 'all' && !State.itSelectedUnit && !isInitialPrompt;
+      card.classList.toggle('is-selected', Boolean(matchKebun || matchPks || matchAll));
+    });
+
+    this.openModal('modal-select-unit');
+  },
+
+  applyITSelectedUnit(unitValue) {
+    if (!this.isITUser()) return;
+    const selected = unitValue === 'all' ? '' : String(unitValue || '').trim();
+    State.itSelectedUnit = selected;
+    this.itUnitPrompted = true;
+    this.inventoryLocationFilter = selected || 'all';
+    this.updateHeaderUnitIndicator(true);
+    this.applyDataScope();
+    this.closeModal('modal-select-unit');
+    this.renderAll();
+    this.showToast(`Unit operasional aktif: ${selected || 'Semua Unit'}.`);
   },
 
   textMentionsKebun(text, kebun) {
@@ -366,10 +497,11 @@ const App = {
     return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(String(text || '').toLowerCase());
   },
 
-  // Isi State.* dari Raw.*; User Kebun hanya menerima data kebunnya sendiri
+  // Isi State.* dari Raw.*; User Kebun & IT yang memilih unit hanya menerima data unit tersebut
   applyDataScope() {
-    const kebun = State.assignedKebun;
-    if (!kebun) {
+    State.jabatan = Raw.jabatan;
+    const effectiveUnit = State.assignedKebun || (this.isITUser() ? State.itSelectedUnit : '');
+    if (!effectiveUnit) {
       State.karyawan = Raw.karyawan;
       State.hardware = Raw.hardware;
       State.network = Raw.network;
@@ -380,17 +512,23 @@ const App = {
     }
 
     const norm = value => String(value || '').trim().toLowerCase();
-    const employees = Raw.karyawan.filter(item => norm(item.lokasi) === norm(kebun));
+    const employees = Raw.karyawan.filter(item => norm(item.lokasi) === norm(effectiveUnit));
     const names = new Set(employees.map(item => norm(item.nama)));
     const ids = new Set(employees.map(item => item.id));
     State.karyawan = employees;
     State.hardware = Raw.hardware.filter(item =>
-      names.has(norm(item.pemegang)) || norm(item.lokasi) === norm(kebun)
+      names.has(norm(item.pemegang)) || norm(item.lokasi) === norm(effectiveUnit)
     );
-    State.network = Raw.network.filter(item => this.textMentionsKebun(item.lokasi, kebun));
-    State.kendaraan = Raw.kendaraan.filter(item => names.has(norm(item.pemegang)));
-    State.kehadiran = Raw.kehadiran.filter(item => ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)));
-    State.kebun = Raw.kebun.filter(item => norm(item.nama_kebun) === norm(kebun));
+    State.network = Raw.network.filter(item => this.textMentionsKebun(item.lokasi, effectiveUnit));
+    State.kendaraan = Raw.kendaraan.filter(item =>
+      names.has(norm(item.pemegang)) || norm(item.lokasi) === norm(effectiveUnit)
+    );
+    State.kehadiran = Raw.kehadiran.filter(item =>
+      ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)) || norm(item.lokasi) === norm(effectiveUnit)
+    );
+    State.kebun = State.assignedKebun
+      ? Raw.kebun.filter(item => norm(item.nama_kebun) === norm(effectiveUnit))
+      : Raw.kebun;
   },
 
   // Akun bawaan (kode) selalu berlaku; daftar dari Firestore (settings/roles.kebunUsers) menambah atau menimpa.
@@ -425,12 +563,18 @@ const App = {
       return { ...DEFAULT_USER_ROLES };
     }
 
-    const allowedRoles = new Set(Object.values(DEFAULT_USER_ROLES));
+    const allowedRoles = new Set([
+      ...Object.values(DEFAULT_USER_ROLES),
+      ...IT_ROLE_NAMES,
+      ...EDIT_ROLE_NAMES,
+      ...VIEW_ONLY_ROLE_NAMES,
+      ...DEFAULT_JABATAN.map(j => j.nama_jabatan)
+    ]);
     const normalized = {};
     Object.entries(userRoles).forEach(([email, role]) => {
       const normalizedEmail = email.trim().toLowerCase();
-      if (normalizedEmail.includes('@') && allowedRoles.has(role)) {
-        normalized[normalizedEmail] = role;
+      if (normalizedEmail.includes('@') && typeof role === 'string' && role.trim() && (allowedRoles.has(role.trim()) || Raw.jabatan.some(j => j.nama_jabatan === role.trim()))) {
+        normalized[normalizedEmail] = role.trim();
       }
     });
     return normalized;
@@ -657,9 +801,15 @@ const App = {
     return false;
   },
 
+  requireIT() {
+    if (this.isITUser()) return true;
+    alert('Aksi ini hanya tersedia untuk akun khusus IT / Admin IT.');
+    return false;
+  },
+
   requireManager() {
     if (this.canManageData()) return true;
-    alert('Aksi ini hanya tersedia untuk Admin Agrinas, Pimpinan, HRD, dan Manajer IT.');
+    alert('Aksi ini hanya tersedia untuk akun dengan Level Edit atau Khusus IT.');
     return false;
   },
 
@@ -724,6 +874,12 @@ const App = {
       if (bSnap.empty) {
         for (const item of DEFAULT_KEBUN) {
           await addDoc(collection(db, 'kebun'), { ...item, updatedAt: serverTimestamp() });
+        }
+      }
+      const jSnap = await getDocs(query(collection(db, 'jabatan'), limit(1)));
+      if (jSnap.empty) {
+        for (const item of DEFAULT_JABATAN) {
+          await addDoc(collection(db, 'jabatan'), { ...item, updatedAt: serverTimestamp() });
         }
       }
     } catch (err) {
@@ -896,6 +1052,17 @@ const App = {
       console.error('Gagal menyinkronkan data kebun:', error);
     });
 
+    const unsubJabatan = onSnapshot(collection(db, 'jabatan'), (snapshot) => {
+      Raw.jabatan = snapshot.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => String(a.nama_jabatan || '').localeCompare(String(b.nama_jabatan || ''), 'id', { numeric: true }));
+      this.applyDataScope();
+      this.renderCurrentView();
+      this.renderDataUpdateStamp();
+    }, (error) => {
+      console.error('Gagal menyinkronkan data jabatan:', error);
+    });
+
     const activityQuery = query(
       collection(db, 'activity_logs'),
       orderBy('timestamp', 'desc'),
@@ -918,6 +1085,7 @@ const App = {
       unsubKendaraan,
       unsubKehadiran,
       unsubKebun,
+      unsubJabatan,
       unsubActivityLogs
     ].filter(Boolean);
   },
@@ -937,11 +1105,16 @@ const App = {
     Raw.kendaraan = [];
     Raw.kehadiran = [];
     Raw.kebun = [];
+    Raw.jabatan = [];
     if (!options.keepAccess) {
       State.assignedKebun = '';
+      State.itSelectedUnit = '';
       State.activeRole = '';
       State.kebunUsers = { ...DEFAULT_KEBUN_USERS };
-      document.body.classList.remove('role-user-kebun');
+      this.itUnitPrompted = false;
+      document.body.classList.remove('role-user-kebun', 'role-non-it');
+      this.updateHeaderUnitIndicator(false);
+      this.closeModal('modal-select-unit');
     }
     State.karyawan = [];
     State.hardware = [];
@@ -949,11 +1122,15 @@ const App = {
     State.kendaraan = [];
     State.kehadiran = [];
     State.kebun = [];
+    State.jabatan = [];
     State.activityLogs = [];
     State.hardwareLoaded = false;
     State.networkLoaded = false;
     this.inventoryLocationFilter = 'all';
     this.inventoryAllocationFilter = 'all';
+    this.jabatanSearchQuery = '';
+    const jabatanSearchInput = document.getElementById('jabatan-search-input');
+    if (jabatanSearchInput) jabatanSearchInput.value = '';
     this.expandedInventoryEmployeeIds.clear();
     this.clearGlobalSearch();
     this.expandedHardwareIds.clear();
@@ -998,6 +1175,7 @@ const App = {
       karyawan: { main: 'Master Karyawan', sub: 'DAFTAR PEGAWAI & PEMEGANG ASET' },
       hardware: { main: 'Master Barang', sub: 'DAFTAR BARANG & SPESIFIKASI TEKNIS' },
       kebun: { main: 'Master Kebun', sub: 'DAFTAR KEBUN, PKS & LOKASI KERJA' },
+      jabatan: { main: 'Master Jabatan', sub: 'DAFTAR JABATAN & LEVEL AKSES SISTEM' },
       inventaris: { main: 'Data Inventaris', sub: 'REKAP BARANG & PEMEGANG INVENTARIS' },
       network: { main: 'Network & Server', sub: 'INFRASTRUKTUR JARINGAN & SERVER' },
       kendaraan: { main: 'Kendaraan Operasional', sub: 'INVENTARIS DAN STATUS KENDARAAN' },
@@ -1020,6 +1198,7 @@ const App = {
       case 'karyawan': this.renderKaryawanTable(); break;
       case 'hardware': this.renderHardwareTable(); break;
       case 'kebun': this.renderKebunTable(); break;
+      case 'jabatan': this.renderJabatanTable(); break;
       case 'inventaris': this.renderDataInventarisTable(); break;
       case 'network': this.renderNetworkTable(); break;
       case 'kendaraan': this.renderKendaraanTable(); break;
@@ -1033,6 +1212,7 @@ const App = {
     this.renderKaryawanTable();
     this.renderHardwareTable();
     this.renderKebunTable();
+    this.renderJabatanTable();
     this.renderDataInventarisTable();
     this.renderNetworkTable();
     this.renderKendaraanTable();
@@ -1155,7 +1335,8 @@ const App = {
       network: 'Network & Server',
       kendaraan: 'Kendaraan',
       kehadiran: 'Kehadiran',
-      kebun: 'Kebun'
+      kebun: 'Kebun',
+      jabatan: 'Jabatan'
     };
     activitiesHtml += '<h3 class="activity-log-heading">Riwayat Perubahan Data</h3>';
     if (State.activityLogs.length === 0) {
@@ -1333,6 +1514,7 @@ const App = {
     const form = document.getElementById('form-karyawan');
     form.reset();
     this.populateKaryawanLokasiDropdown(karyawan ? karyawan.lokasi : '');
+    this.populateKaryawanJabatanDropdown(karyawan ? karyawan.jabatan : '');
 
     if (karyawan) {
       title.textContent = 'Edit Master Karyawan';
@@ -1357,6 +1539,36 @@ const App = {
     }
     this.updateKaryawanInventorySuggestion();
     this.openModal('modal-karyawan');
+  },
+
+  openDummyKeraniModal() {
+    if (!this.requireManager()) return;
+    this.openKaryawanModal(null);
+    const existingNiks = new Set(Raw.karyawan.map(k => String(k.nik || '').trim().toUpperCase()));
+    let seq = 1;
+    let dummyNik = 'AG-KRN-001';
+    while (existingNiks.has(dummyNik)) {
+      seq += 1;
+      dummyNik = `AG-KRN-${String(seq).padStart(3, '0')}`;
+    }
+    const defaultLoc = State.itSelectedUnit
+      || (State.kebun.find(k => String(k.nama_kebun || '').toLowerCase() === 'ledo 1')?.nama_kebun)
+      || (State.kebun[0]?.nama_kebun)
+      || 'Ledo 1';
+
+    document.getElementById('modal-karyawan-title').textContent = 'Tambah Master Karyawan (Contoh Kerani Dummy)';
+    document.getElementById('karyawan-nik').value = dummyNik;
+    document.getElementById('karyawan-nama').value = `Slamet Widodo (Dummy ${seq})`;
+    this.populateKaryawanJabatanDropdown('Kerani');
+    document.getElementById('karyawan-jabatan').value = 'Kerani';
+    document.getElementById('karyawan-departemen').value = 'Operasional Kebun';
+    this.populateKaryawanLokasiDropdown(defaultLoc);
+    document.getElementById('karyawan-lokasi').value = defaultLoc;
+    document.getElementById('karyawan-status-karyawan').value = 'Karyawan Tetap';
+    document.getElementById('karyawan-status-inventaris').value = 'Tidak';
+    document.getElementById('karyawan-keterangan-inventaris').value = 'Data dummy Kerani untuk pengujian sistem.';
+    document.getElementById('karyawan-status-jabatan').value = 'Karyawan Tetap';
+    this.updateKaryawanInventorySuggestion();
   },
 
   async saveKaryawan(e) {
@@ -1551,6 +1763,162 @@ const App = {
       } catch (err) {
         this.showToast('Gagal menghapus karyawan: ' + getUserFacingError(err), 'error');
       }
+    }
+  },
+
+  // --- CRUD: MASTER JABATAN (KHUSUS IT) ---
+  getJabatanLevelBadge(level) {
+    if (level === 'it') return '<span class="badge badge-danger">Khusus IT</span>';
+    if (level === 'edit') return '<span class="badge badge-success">Level Edit</span>';
+    return '<span class="badge badge-info">Lihat Saja</span>';
+  },
+
+  countKaryawanByJabatan(namaJabatan) {
+    const target = String(namaJabatan || '').trim().toLowerCase();
+    if (!target) return 0;
+    return Raw.karyawan.filter(k => String(k.jabatan || '').trim().toLowerCase() === target).length;
+  },
+
+  populateKaryawanJabatanDropdown(selectedJabatan = '') {
+    const select = document.getElementById('karyawan-jabatan');
+    if (!select) return;
+    const source = State.jabatan.length ? State.jabatan : DEFAULT_JABATAN;
+    let options = '<option value="">Pilih jabatan...</option>';
+    options += source.map(j =>
+      `<option value="${this.escape(j.nama_jabatan)}">${this.escape(j.nama_jabatan)}</option>`
+    ).join('');
+    const selected = String(selectedJabatan || '').trim();
+    if (selected && !source.some(j => String(j.nama_jabatan || '').trim().toLowerCase() === selected.toLowerCase())) {
+      options += `<option value="${this.escape(selected)}">${this.escape(selected)} (data lama)</option>`;
+    }
+    select.innerHTML = options;
+    if (selected) select.value = selected;
+  },
+
+  renderJabatanTable() {
+    const tbody = document.getElementById('table-jabatan-body');
+    if (!tbody) return;
+    const keyword = (this.jabatanSearchQuery || this.globalKeyword || '').toLowerCase().trim();
+    const levelLabels = { it: 'khusus it', edit: 'level edit', view: 'lihat saja view-only' };
+    const filtered = State.jabatan.filter(item =>
+      [item.kode_jabatan, item.nama_jabatan, item.level_akses, levelLabels[item.level_akses], item.keterangan]
+        .some(value => String(value || '').toLowerCase().includes(keyword))
+    );
+
+    const showingEl = document.getElementById('showing-jabatan');
+    if (showingEl) {
+      showingEl.textContent = `Menampilkan ${filtered.length} dari ${State.jabatan.length} jabatan`;
+    }
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada data jabatan yang cocok.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((item, index) => `
+      <tr>
+        <td>${index + 1}</td>
+        <td><span class="asset-tag">${this.escape(item.kode_jabatan || '-')}</span></td>
+        <td><strong>${this.escape(item.nama_jabatan || '-')}</strong></td>
+        <td>${this.getJabatanLevelBadge(item.level_akses)}</td>
+        <td>${this.countKaryawanByJabatan(item.nama_jabatan)}</td>
+        <td style="font-size: 0.8rem; color: var(--text-muted);">${this.escape(item.keterangan || '-')}</td>
+        <td style="text-align: center;">
+          <div class="action-buttons" style="justify-content: center;">
+            <button type="button" class="btn-icon edit" title="Edit Jabatan" aria-label="Edit ${this.escape(item.nama_jabatan)}" data-jabatan-action="edit" data-id="${this.escape(item.id)}">${this.actionIcon('edit')}</button>
+            <button type="button" class="btn-icon delete" title="Hapus Jabatan" aria-label="Hapus ${this.escape(item.nama_jabatan)}" data-jabatan-action="delete" data-id="${this.escape(item.id)}">${this.actionIcon('delete')}</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  },
+
+  openJabatanModal(jabatan = null) {
+    if (!this.requireIT()) return;
+    document.getElementById('form-jabatan').reset();
+    document.getElementById('modal-jabatan-title').textContent = jabatan ? 'Edit Master Jabatan' : 'Tambah Master Jabatan';
+    document.getElementById('jabatan-id').value = jabatan ? jabatan.id : '';
+    document.getElementById('jabatan-kode').value = jabatan ? jabatan.kode_jabatan || '' : '';
+    document.getElementById('jabatan-nama').value = jabatan ? jabatan.nama_jabatan || '' : '';
+    document.getElementById('jabatan-level').value = jabatan ? jabatan.level_akses || 'edit' : 'edit';
+    document.getElementById('jabatan-keterangan').value = jabatan ? jabatan.keterangan || '' : '';
+    this.openModal('modal-jabatan');
+  },
+
+  async saveJabatan(e) {
+    e.preventDefault();
+    if (!this.requireIT()) return;
+    const id = document.getElementById('jabatan-id').value;
+    const payload = {
+      kode_jabatan: document.getElementById('jabatan-kode').value.trim().toUpperCase(),
+      nama_jabatan: document.getElementById('jabatan-nama').value.trim(),
+      level_akses: document.getElementById('jabatan-level').value,
+      keterangan: document.getElementById('jabatan-keterangan').value.trim(),
+      updatedAt: serverTimestamp()
+    };
+    if (!payload.kode_jabatan || !payload.nama_jabatan || !payload.level_akses) {
+      this.showToast('Kode, nama jabatan, dan level akses wajib diisi.', 'warning');
+      return;
+    }
+
+    const norm = value => String(value || '').trim().toLowerCase();
+    const others = Raw.jabatan.filter(item => item.id !== id);
+    if (others.some(item => norm(item.kode_jabatan) === norm(payload.kode_jabatan))) {
+      this.showToast(`Kode jabatan "${payload.kode_jabatan}" sudah digunakan.`, 'warning');
+      return;
+    }
+    if (others.some(item => norm(item.nama_jabatan) === norm(payload.nama_jabatan))) {
+      this.showToast(`Nama jabatan "${payload.nama_jabatan}" sudah terdaftar.`, 'warning');
+      return;
+    }
+
+    try {
+      if (id) {
+        const oldItem = Raw.jabatan.find(item => item.id === id);
+        await updateDoc(doc(db, 'jabatan', id), payload);
+        if (oldItem && norm(oldItem.nama_jabatan) !== norm(payload.nama_jabatan)) {
+          const affected = Raw.karyawan.filter(k => norm(k.jabatan) === norm(oldItem.nama_jabatan));
+          for (const emp of affected) {
+            await updateDoc(doc(db, 'karyawan', emp.id), {
+              jabatan: payload.nama_jabatan,
+              updatedAt: serverTimestamp()
+            });
+          }
+        }
+      } else {
+        await addDoc(collection(db, 'jabatan'), payload);
+      }
+      await this.logActivity(id ? 'Edit' : 'Tambah', 'jabatan', `${payload.kode_jabatan} - ${payload.nama_jabatan}`);
+      this.closeModal('modal-jabatan');
+      this.showToast(id ? 'Data jabatan berhasil diperbarui.' : 'Data jabatan berhasil disimpan.');
+    } catch (err) {
+      this.showToast('Gagal menyimpan data jabatan: ' + getUserFacingError(err), 'error');
+    }
+  },
+
+  editJabatan(id) {
+    const item = State.jabatan.find(j => j.id === id);
+    if (item) this.openJabatanModal(item);
+  },
+
+  async deleteJabatan(id) {
+    if (!this.requireIT()) return;
+    const item = State.jabatan.find(j => j.id === id);
+    if (!item) {
+      this.showToast('Data jabatan tidak ditemukan.', 'warning');
+      return;
+    }
+    const used = this.countKaryawanByJabatan(item.nama_jabatan);
+    const warning = used > 0
+      ? `\n\n${used} karyawan masih memakai jabatan ini. Nama jabatan pada data karyawan tetap tersimpan sebagai data lama.`
+      : '';
+    if (!confirm(`Yakin ingin menghapus jabatan "${item.nama_jabatan}"?${warning}`)) return;
+    try {
+      await deleteDoc(doc(db, 'jabatan', id));
+      await this.logActivity('Hapus', 'jabatan', `${item.kode_jabatan || '-'} - ${item.nama_jabatan}`);
+      this.showToast('Data jabatan berhasil dihapus.');
+    } catch (err) {
+      this.showToast('Gagal menghapus data jabatan: ' + getUserFacingError(err), 'error');
     }
   },
 
@@ -2069,6 +2437,11 @@ const App = {
   renderInventoryLocationTabs() {
     const container = document.getElementById('inventory-location-tabs');
     if (!container) return;
+    const label = document.getElementById('inventory-location-label');
+    if (label) {
+      // Sembunyikan tulisan "Pilih Kebun / PKS / Lokasi" untuk User Kebun
+      label.hidden = Boolean(State.assignedKebun);
+    }
     if (State.assignedKebun) {
       // User Kebun: filter terkunci ke kebunnya sendiri
       const lockedName = this.escape(State.assignedKebun);
@@ -3088,7 +3461,8 @@ const App = {
       network: State.network,
       kendaraan: State.kendaraan,
       kehadiran: State.kehadiran,
-      kebun: State.kebun
+      kebun: State.kebun,
+      jabatan: State.jabatan
     }, null, 2);
 
     const date = new Date().toISOString().slice(0, 10);
@@ -3122,7 +3496,7 @@ const App = {
       try {
         const data = JSON.parse(e.target.result);
         if (!this.requireAdmin()) return;
-        const collectionNames = ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran', 'kebun'];
+        const collectionNames = ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran', 'kebun', 'jabatan'];
         if (!data || typeof data !== 'object' || Array.isArray(data) ||
             !collectionNames.some(name => Array.isArray(data[name]))) {
           throw new Error('Struktur file cadangan tidak valid.');
@@ -3136,13 +3510,15 @@ const App = {
           network: assetCodes,
           kendaraan: new Set(State.kendaraan.map(i => norm(i.no_polisi)).filter(Boolean)),
           kehadiran: new Set(State.kehadiran.map(i => `${norm(i.tanggal)}|${norm(i.nik_karyawan)}`)),
-          kebun: new Set(State.kebun.map(i => norm(i.kode_kebun)).filter(Boolean))
+          kebun: new Set(State.kebun.map(i => norm(i.kode_kebun)).filter(Boolean)),
+          jabatan: new Set(State.jabatan.map(i => norm(i.kode_jabatan)).filter(Boolean))
         };
         const keyOf = (name, item) => {
           if (name === 'karyawan') return norm(item.nik);
           if (name === 'hardware' || name === 'network') return norm(item.kode);
           if (name === 'kendaraan') return norm(item.no_polisi);
           if (name === 'kebun') return norm(item.kode_kebun);
+          if (name === 'jabatan') return norm(item.kode_jabatan);
           return `${norm(item.tanggal)}|${norm(item.nik_karyawan)}`;
         };
 
@@ -3800,8 +4176,44 @@ const App = {
 
     document.querySelectorAll('.modal-overlay').forEach(modal => {
       modal.addEventListener('click', (e) => {
-        if (e.target === modal) modal.classList.remove('active');
+        if (e.target === modal && modal.dataset.lockOutside !== 'true') {
+          modal.classList.remove('active');
+        }
       });
+    });
+
+    document.getElementById('btn-switch-unit').addEventListener('click', () => {
+      this.openUnitSelectorModal(false);
+    });
+
+    document.getElementById('modal-select-unit').addEventListener('click', (e) => {
+      const kebunBtn = e.target.closest('[data-unit-category="Kebun"]');
+      if (kebunBtn) {
+        const panel = document.getElementById('it-subunit-panel');
+        if (panel) panel.hidden = false;
+        document.querySelectorAll('#modal-select-unit .unit-option-card').forEach(card => {
+          card.classList.toggle('is-selected', card === kebunBtn);
+        });
+        return;
+      }
+      const directBtn = e.target.closest('[data-unit-direct]');
+      if (directBtn) {
+        this.applyITSelectedUnit(directBtn.dataset.unitDirect);
+      }
+    });
+
+    document.getElementById('jabatan-search-input').addEventListener('input', (e) => {
+      this.jabatanSearchQuery = e.target.value;
+      this.renderJabatanTable();
+    });
+
+    document.getElementById('table-jabatan-body').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-jabatan-action]');
+      if (!button) return;
+      const { id } = button.dataset;
+      const action = button.dataset.jabatanAction;
+      if (action === 'edit') this.editJabatan(id);
+      if (action === 'delete') this.deleteJabatan(id);
     });
 
     document.getElementById('table-hardware-body').addEventListener('click', (e) => {
@@ -3937,6 +4349,7 @@ const App = {
     document.getElementById('form-kendaraan').addEventListener('submit', (e) => this.saveKendaraan(e));
     document.getElementById('form-kehadiran').addEventListener('submit', (e) => this.saveKehadiran(e));
     document.getElementById('form-kebun').addEventListener('submit', (e) => this.saveKebun(e));
+    document.getElementById('form-jabatan').addEventListener('submit', (e) => this.saveJabatan(e));
     document.getElementById('form-update-profile').addEventListener('submit', (e) => this.saveProfile(e));
     document.getElementById('form-audit-signatures').addEventListener('submit', (e) => this.saveAuditSignatures(e));
     document.getElementById('form-it-support-settings').addEventListener('submit', (e) => this.saveItSupportSettings(e));
@@ -3951,11 +4364,13 @@ const App = {
     });
 
     document.getElementById('btn-tambah-karyawan').addEventListener('click', () => this.openKaryawanModal());
+    document.getElementById('btn-isi-dummy-kerani').addEventListener('click', () => this.openDummyKeraniModal());
     document.getElementById('btn-tambah-hardware').addEventListener('click', () => this.openHardwareModal());
     document.getElementById('btn-tambah-network').addEventListener('click', () => this.openNetworkModal());
     document.getElementById('btn-tambah-kendaraan').addEventListener('click', () => this.openKendaraanModal());
     document.getElementById('btn-tambah-kehadiran').addEventListener('click', () => this.openKehadiranModal());
     document.getElementById('btn-tambah-kebun').addEventListener('click', () => this.openKebunModal());
+    document.getElementById('btn-tambah-jabatan').addEventListener('click', () => this.openJabatanModal());
   }
 };
 

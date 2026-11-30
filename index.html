@@ -150,6 +150,14 @@
         </svg>
         <span>Master Kebun</span>
       </a>
+      <a href="#jabatan" class="nav-link" data-view="jabatan" data-it-only>
+        <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="7" width="20" height="14" rx="2"></rect>
+          <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"></path>
+          <path d="M2 13h20"></path>
+        </svg>
+        <span>Master Jabatan</span>
+      </a>
       <a href="#inventaris" class="nav-link" data-view="inventaris">
         <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"></path>
@@ -229,6 +237,15 @@
         </div>
       </div>
       <div class="top-bar-right">
+        <button type="button" class="it-unit-switch-btn" id="btn-switch-unit" data-it-only hidden title="Ganti Unit Operasional">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22V12"></path>
+            <path d="M12 12c0-4 3-7 8-7 0 5-3 8-8 8"></path>
+            <path d="M12 15c0-3-2-5-6-5 0 4 2 6 6 6"></path>
+          </svg>
+          <span id="header-active-unit-label">Semua Unit</span>
+          <span class="it-unit-switch-tag">Ganti Unit</span>
+        </button>
         <div class="date-badge" id="header-date-badge" title="Tanggal hari ini">
           <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="5" width="18" height="16" rx="2"></rect>
@@ -366,6 +383,7 @@
           <h2>Master Karyawan</h2>
           <div class="section-actions">
             <button class="btn btn-primary" id="btn-tambah-karyawan" data-admin-only>+ Tambah Karyawan</button>
+            <button type="button" class="btn btn-outline" id="btn-isi-dummy-kerani" data-admin-only title="Isi form karyawan dengan contoh data Kerani untuk pengujian">+ Contoh Kerani (Dummy)</button>
             <button class="btn btn-outline" onclick="app.exportKaryawanCSV()"> Ekspor CSV</button>
           </div>
         </div>
@@ -487,6 +505,42 @@
           </div>
           <div class="table-footer">
             <div class="showing" id="showing-kebun">Menampilkan 0 data</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== VIEW: MASTER JABATAN ==================== -->
+      <div id="view-jabatan" class="view-section">
+        <div class="section-header">
+          <h2>Master Jabatan</h2>
+          <div class="section-actions">
+            <label class="jabatan-search-control">
+              <span class="sr-only">Cari jabatan</span>
+              <input type="search" id="jabatan-search-input" placeholder="Cari kode, nama jabatan, level..." autocomplete="off">
+            </label>
+            <button class="btn btn-primary" id="btn-tambah-jabatan" data-it-only>+ Tambah Jabatan</button>
+          </div>
+        </div>
+
+        <div class="table-wrapper">
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Kode</th>
+                  <th>Nama Jabatan</th>
+                  <th>Level Akses</th>
+                  <th>Jumlah Karyawan</th>
+                  <th>Keterangan</th>
+                  <th style="text-align: center;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="table-jabatan-body"></tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <div class="showing" id="showing-jabatan">Menampilkan 0 jabatan</div>
           </div>
         </div>
       </div>
@@ -817,7 +871,7 @@
         </div>
 
         <div class="settings-grid">
-          <div class="settings-card" id="admin-access-card" data-admin-only>
+          <div class="settings-card" id="admin-access-card" data-admin-only data-it-only>
             <h3>Manajemen Akses Pengelola (Admin Agrinas, Pimpinan, HRD, Manajer IT)</h3>
             <p class="settings-desc">Daftar akun pengelola resmi dengan akses ke portal inventaris.</p>
             <ul id="admin-email-list" class="admin-email-list" aria-label="Daftar email Admin Agrinas dengan akses penuh"></ul>
@@ -831,7 +885,7 @@
             </form>
           </div>
 
-          <div class="settings-card" id="kebun-user-card" data-admin-only>
+          <div class="settings-card" id="kebun-user-card" data-admin-only data-it-only>
             <h3>Akun User Kebun</h3>
             <p class="settings-desc">User Kebun hanya melihat data kebun / lokasi yang ditetapkan. Akun login tetap harus dibuat di Firebase Authentication, lalu daftarkan emailnya di sini. Pilihan kebun mengikuti Master Kebun, jadi kebun baru otomatis tersedia.</p>
             <ul id="kebun-user-list" class="admin-email-list" aria-label="Daftar akun User Kebun"></ul>
@@ -865,7 +919,7 @@
             </form>
           </div>
 
-          <div class="settings-card" data-admin-only>
+          <div class="settings-card" data-admin-only data-it-only>
             <h3>Kontak IT Support</h3>
             <p class="settings-desc">Nomor ini digunakan pada tombol laporan kendala di halaman publik QR aset.</p>
             <form id="form-it-support-settings">
@@ -905,14 +959,14 @@
             <p class="data-update-stamp" aria-live="polite">Pembaruan data terakhir: Belum ada catatan.</p>
             
             <div style="display: flex; flex-direction: column; gap: 14px;">
-              <div data-admin-only>
+              <div data-admin-only data-it-only>
                 <button class="btn btn-primary" style="width: 100%; justify-content: center;" onclick="app.backupDatabase()">
                    Unduh Cadangan Data (JSON)
                 </button>
                 <small style="color: var(--text-muted); display: block; margin-top: 4px;">Simpan salinan data inventaris ke komputer.</small>
               </div>
 
-              <div style="border-top: 1px solid var(--border); padding-top: 14px;" data-admin-only>
+              <div style="border-top: 1px solid var(--border); padding-top: 14px;" data-admin-only data-it-only>
                 <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">Impor Data dari File JSON</label>
                 <input type="file" id="input-restore-file" accept=".json" style="font-size: 0.8rem; margin-bottom: 8px; width: 100%;">
                 <button class="btn btn-outline" style="width: 100%; justify-content: center;" onclick="app.restoreDatabase()">
@@ -951,7 +1005,7 @@
             </div>
             <div class="form-group">
               <label for="karyawan-jabatan">Jabatan <span style="color:var(--danger)">*</span></label>
-              <input type="text" id="karyawan-jabatan" required placeholder="Contoh: Manager IT, Staf Keuangan, Asisten Kepala">
+              <select id="karyawan-jabatan" required></select>
             </div>
             <div class="form-group">
               <label for="karyawan-departemen">Departemen</label>
@@ -1285,6 +1339,90 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" data-close="modal-karyawan-assets">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MASTER JABATAN -->
+  <div id="modal-jabatan" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 id="modal-jabatan-title">Tambah Master Jabatan</h3>
+        <button class="modal-close" data-close="modal-jabatan" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-jabatan">
+        <input type="hidden" id="jabatan-id">
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="jabatan-kode">Kode Jabatan <span style="color:var(--danger)">*</span></label>
+              <input type="text" id="jabatan-kode" required placeholder="Contoh: ADM-PRD">
+            </div>
+            <div class="form-group">
+              <label for="jabatan-level">Level Akses <span style="color:var(--danger)">*</span></label>
+              <select id="jabatan-level" required>
+                <option value="edit">Level Edit</option>
+                <option value="view">Level Lihat Saja (View-Only)</option>
+                <option value="it">Khusus IT (Akses Penuh)</option>
+              </select>
+            </div>
+            <div class="form-group col-span-2">
+              <label for="jabatan-nama">Nama Jabatan <span style="color:var(--danger)">*</span></label>
+              <input type="text" id="jabatan-nama" required placeholder="Contoh: Admin Produksi">
+            </div>
+            <div class="form-group col-span-2">
+              <label for="jabatan-keterangan">Keterangan <span class="form-optional">(opsional)</span></label>
+              <textarea id="jabatan-keterangan" rows="2" placeholder="Deskripsi singkat tanggung jawab atau cakupan jabatan"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-jabatan">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Jabatan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PILIH UNIT OPERASIONAL (KHUSUS IT) -->
+  <div id="modal-select-unit" class="modal-overlay" data-lock-outside="true">
+    <div class="modal-container unit-selector-modal">
+      <div class="modal-header">
+        <div>
+          <h3>Pilih Unit Operasional</h3>
+          <p class="unit-selector-subtitle">Pilih cakupan unit data yang ingin dikelola pada sesi IT ini.</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-select-unit" data-close="modal-select-unit" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="unit-primary-grid" id="it-unit-primary-options">
+          <button type="button" class="unit-option-card" data-unit-category="Kebun">
+            <span class="unit-option-badge">Sub-Unit</span>
+            <strong>Kebun</strong>
+            <small>Pilih Ledo 1, Ledo 2, atau Ledo 3</small>
+          </button>
+          <button type="button" class="unit-option-card" data-unit-direct="PKS">
+            <span class="unit-option-badge">Langsung</span>
+            <strong>PKS</strong>
+            <small>Tampilkan data unit PKS saja</small>
+          </button>
+          <button type="button" class="unit-option-card" data-unit-direct="all">
+            <span class="unit-option-badge">Global</span>
+            <strong>Semua Unit</strong>
+            <small>Tampilkan seluruh unit &amp; kantor</small>
+          </button>
+        </div>
+
+        <div class="unit-subunit-panel" id="it-subunit-panel" hidden>
+          <div class="unit-subunit-header">
+            <span>Pilih Sub-Unit Kebun:</span>
+          </div>
+          <div class="unit-subunit-grid" id="it-subunit-options">
+            <button type="button" class="unit-subunit-btn" data-unit-direct="Ledo 1">Ledo 1</button>
+            <button type="button" class="unit-subunit-btn" data-unit-direct="Ledo 2">Ledo 2</button>
+            <button type="button" class="unit-subunit-btn" data-unit-direct="Ledo 3">Ledo 3</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
