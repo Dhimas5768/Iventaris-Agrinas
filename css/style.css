@@ -1336,93 +1336,294 @@ table {
   grid-column: 1 / -1;
 }
 
-.inventory-view-header {
-  align-items: center;
+/* --- Master Barang Toolbar 1 Baris --- */
+.hardware-view-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
 }
 
-.inventory-view-filters {
+.hardware-toolbar {
+  width: 100%;
   display: flex;
-  flex: 1 1 620px;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hardware-toolbar-filters,
+.hardware-toolbar-actions {
+  display: flex;
+  align-items: center;
   gap: 10px;
-  min-width: 0;
+  flex-wrap: wrap;
+}
+
+/* --- Data Inventaris Filter Bar Lebar Penuh (1 Baris Responsif) --- */
+.inventory-view-header {
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.inventory-filter-bar {
+  position: relative;
+  z-index: 40;
+  overflow: visible !important;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(220px, 1.7fr) minmax(150px, 0.85fr) minmax(165px, 0.9fr) minmax(165px, 0.9fr);
+  gap: 10px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+
+#view-inventaris .inventory-table-wrapper,
+#view-inventaris .inventory-people-wrapper {
+  position: relative;
+  z-index: 1;
 }
 
 .inventory-search-control,
 .inventory-category-control {
   display: flex;
   min-width: 0;
+  width: 100%;
   align-items: center;
   gap: 8px;
-  padding: 0 10px;
+  height: 42px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: #FFFFFF;
+  background: var(--bg-card);
   color: var(--text-muted);
-}
-
-.inventory-search-control {
-  flex: 1 1 420px;
-  max-width: 560px;
 }
 
 .inventory-search-control input,
 .inventory-category-control select {
   min-width: 0;
+  width: 100%;
   height: 38px;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--text-dark);
   font: inherit;
-  font-size: 0.8rem;
-}
-
-.inventory-search-control input {
-  width: 100%;
-}
-
-.inventory-category-control {
-  flex: 0 0 180px;
+  font-size: 0.82rem;
 }
 
 .inventory-category-control select {
-  width: 100%;
   cursor: pointer;
+  font-weight: 500;
 }
 
-.inventory-location-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-  min-width: 0;
-}
-
-.inventory-location-label {
+.inventory-search-clear {
   flex: 0 0 auto;
-  font-size: 0.78rem;
-  font-weight: 600;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-soft);
   color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.inventory-search-clear:hover {
+  background: var(--primary);
+  color: var(--bg-card);
+}
+
+.inventory-search-clear[hidden] {
+  display: none !important;
+}
+
+.inventory-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 8px;
+}
+
+.inventory-empty-state p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+/* Dropdown Popover Unit Operasional & Cari Data */
+.inventory-dropdown-wrap {
+  position: relative;
+  z-index: 50;
+  width: 100%;
+  min-width: 0;
+  overflow: visible !important;
+}
+
+.inventory-dropdown-wrap.is-open {
+  z-index: 100;
+}
+
+.inventory-dropdown-trigger {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-dark);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.inventory-dropdown-trigger:hover:not(:disabled),
+.inventory-dropdown-trigger[aria-expanded="true"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(27, 94, 32, 0.1);
+}
+
+.inventory-dropdown-trigger:disabled {
+  background: var(--surface-soft);
+  color: var(--primary);
+  border-color: var(--primary);
+  cursor: default;
+}
+
+.inventory-dropdown-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.inventory-location-tabs {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
+.inventory-dropdown-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.18s ease, color 0.18s ease;
 }
 
-@media (max-width: 768px) {
-  .inventory-location-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
+.inventory-dropdown-trigger[aria-expanded="true"] .inventory-dropdown-chevron {
+  transform: rotate(180deg);
+  color: var(--primary);
+}
+
+.inventory-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 210px;
+  max-height: 340px;
+  overflow-y: auto;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #ffffff;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+}
+
+.inventory-dropdown-menu[hidden] {
+  display: none !important;
+}
+
+.inventory-dropdown-item {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dark);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.inventory-dropdown-item:hover {
+  background: var(--surface-soft);
+  color: var(--primary);
+}
+
+.inventory-dropdown-item.active {
+  background: var(--primary);
+  color: var(--bg-card);
+  font-weight: 700;
+}
+
+.inventory-unit-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.inventory-unit-group-label {
+  padding: 2px 10px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.inventory-unit-group-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+@media (max-width: 1024px) {
+  .inventory-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.inventory-allocation-bar {
-  margin-top: -4px;
+@media (max-width: 640px) {
+  .inventory-filter-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .hardware-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hardware-toolbar-filters,
+  .hardware-toolbar-actions {
+    width: 100%;
+  }
+
+  .hardware-toolbar-filters .asset-status-filter,
+  .hardware-toolbar-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+.inventory-person-detail-row > td {
+  padding-left: 16px !important;
 }
 
 .inventory-people-wrapper[hidden],
