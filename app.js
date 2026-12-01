@@ -102,63 +102,8 @@ function getUserFacingError(error) {
 }
 
 // =======================================================================
-// 2. DATA AWAL (SEED DUMMY JIKA FIRESTORE MASIH KOSONG)
+// 2. DATA MASTER REFERENSI (UNIT KEBUN & JABATAN)
 // =======================================================================
-const DEFAULT_INVENTORY_DEMO = [
-  { employee: { nik: 'DEMO-CRO-001', nama: 'Andi Pratama', jabatan: 'IT Support', departemen: 'IT', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-001', jenis: 'Laptop', merek: 'Lenovo ThinkPad E14 Gen 5', sn: 'DEMO-CRO-LT-001', prosesor: 'Intel Core i5-1335U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.11', status: 'Baik', tahun: 2024 } },
-  { employee: { nik: 'DEMO-CRO-002', nama: 'Maya Sari', jabatan: 'Staf Administrasi', departemen: 'HRD & GA', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-002', jenis: 'PC', merek: 'HP ProDesk 400 G9', sn: 'DEMO-CRO-PC-002', prosesor: 'Intel Core i5-12500', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.12', status: 'Baik', tahun: 2023 } },
-  { employee: { nik: 'DEMO-CRO-003', nama: 'Rudi Hartono', jabatan: 'Supervisor Operasional', departemen: 'Operasional Kebun', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-003', jenis: 'Laptop', merek: 'Dell Latitude 5440', sn: 'DEMO-CRO-LT-003', prosesor: 'Intel Core i5-1345U', ram: '16 GB DDR5', penyimpanan: '512 GB SSD', ip: '10.40.1.13', status: 'Sedang Diperbaiki', tahun: 2023 } },
-  { employee: { nik: 'DEMO-CRO-004', nama: 'Lina Permata', jabatan: 'Staf Keuangan', departemen: 'Keuangan', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-004', jenis: 'Laptop', merek: 'Acer TravelMate P2', sn: 'DEMO-CRO-LT-004', prosesor: 'Intel Core i5-1235U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.14', status: 'Baik', tahun: 2022 } },
-  { employee: { nik: 'DEMO-CRO-005', nama: 'Fajar Nugraha', jabatan: 'Staf Pengadaan', departemen: 'Pengadaan', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-005', jenis: 'Laptop', merek: 'ASUS ExpertBook B1', sn: 'DEMO-CRO-LT-005', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.15', status: 'Baik', tahun: 2024 } },
-  { employee: { nik: 'DEMO-LD1-001', nama: 'Agus Wibowo', jabatan: 'Asisten Kepala Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-001', jenis: 'Laptop', merek: 'Lenovo V15 G4', sn: 'DEMO-LD1-LT-001', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.41.1.11', status: 'Baik', tahun: 2023 } },
-  { employee: { nik: 'DEMO-LD1-002', nama: 'Sari Wulandari', jabatan: 'Admin Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-002', jenis: 'Laptop', merek: 'Acer Aspire 5 A515', sn: 'DEMO-LD1-LT-002', prosesor: 'Intel Core i5-1235U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.41.1.12', status: 'Baik', tahun: 2022 } },
-  { employee: { nik: 'DEMO-LD1-003', nama: 'Bayu Saputra', jabatan: 'Mandor Lapangan', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-003', jenis: 'PC', merek: 'Dell OptiPlex 3000 SFF', sn: 'DEMO-LD1-PC-003', prosesor: 'Intel Core i3-12100', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', ip: '10.41.1.13', status: 'Sedang Diperbaiki', tahun: 2022 } },
-  { employee: { nik: 'DEMO-LD1-004', nama: 'Rina Oktaviani', jabatan: 'Staf Administrasi', departemen: 'Keuangan', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-004', jenis: 'Laptop', merek: 'HP 245 G9', sn: 'DEMO-LD1-LT-004', prosesor: 'AMD Ryzen 5 5625U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.41.1.14', status: 'Baik', tahun: 2023 } },
-  { employee: { nik: 'DEMO-LD1-005', nama: 'Dedi Kurniawan', jabatan: 'Teknisi Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-005', jenis: 'Printer', merek: 'Canon PIXMA G2020', sn: 'DEMO-LD1-PR-005', prosesor: 'Kontroler printer terintegrasi', ram: 'Tidak berlaku', penyimpanan: 'Tidak berlaku', ip: '10.41.1.15', status: 'Rusak', tahun: 2021 } },
-  { employee: { nik: 'DEMO-LD2-001', nama: 'Yusuf Maulana', jabatan: 'Asisten Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-001', jenis: 'Laptop', merek: 'Lenovo ThinkPad E14 Gen 4', sn: 'DEMO-LD2-LT-001', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.42.1.11', status: 'Baik', tahun: 2023 } },
-  { employee: { nik: 'DEMO-LD2-002', nama: 'Nina Marlina', jabatan: 'Admin Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-002', jenis: 'PC', merek: 'HP ProDesk 400 G8', sn: 'DEMO-LD2-PC-002', prosesor: 'Intel Core i5-11500', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.42.1.12', status: 'Baik', tahun: 2022 } },
-  { employee: { nik: 'DEMO-LD2-003', nama: 'Hendra Gunawan', jabatan: 'Mandor Perawatan', departemen: 'Operasional Kebun', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-003', jenis: 'Laptop', merek: 'Dell Latitude 3420', sn: 'DEMO-LD2-LT-003', prosesor: 'Intel Core i5-1135G7', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', ip: '10.42.1.13', status: 'Rusak', tahun: 2021 } },
-  { employee: { nik: 'DEMO-LD2-004', nama: 'Putri Handayani', jabatan: 'Staf Keuangan', departemen: 'Keuangan', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-004', jenis: 'Laptop', merek: 'ASUS ExpertBook P1', sn: 'DEMO-LD2-LT-004', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.42.1.14', status: 'Baik', tahun: 2024 } },
-  { employee: { nik: 'DEMO-LD2-005', nama: 'Fikri Ramadhan', jabatan: 'Staf Gudang', departemen: 'Logistik', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-005', jenis: 'Laptop', merek: 'Acer TravelMate P2', sn: 'DEMO-LD2-LT-005', prosesor: 'Intel Core i3-1215U', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', ip: '10.42.1.15', status: 'Sedang Diperbaiki', tahun: 2022 } },
-  { employee: { nik: 'DEMO-LD3-001', nama: 'Tono Setiawan', jabatan: 'Asisten Kepala Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-001', jenis: 'Laptop', merek: 'HP ProBook 440 G9', sn: 'DEMO-LD3-LT-001', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.43.1.11', status: 'Baik', tahun: 2023 } },
-  { employee: { nik: 'DEMO-LD3-002', nama: 'Eka Puspita', jabatan: 'Admin Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-002', jenis: 'Laptop', merek: 'Lenovo V14 G3', sn: 'DEMO-LD3-LT-002', prosesor: 'Intel Core i5-1235U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.43.1.12', status: 'Baik', tahun: 2022 } },
-  { employee: { nik: 'DEMO-LD3-003', nama: 'Arman Hakim', jabatan: 'Mandor Lapangan', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-003', jenis: 'PC', merek: 'Lenovo ThinkCentre Neo 50s', sn: 'DEMO-LD3-PC-003', prosesor: 'Intel Core i5-12400', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.43.1.13', status: 'Sedang Diperbaiki', tahun: 2023 } },
-  { employee: { nik: 'DEMO-LD3-004', nama: 'Dian Anggraini', jabatan: 'Staf Administrasi', departemen: 'HRD & GA', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-004', jenis: 'Laptop', merek: 'Dell Latitude 3440', sn: 'DEMO-LD3-LT-004', prosesor: 'Intel Core i5-1335U', ram: '16 GB DDR5', penyimpanan: '512 GB SSD', ip: '10.43.1.14', status: 'Baik', tahun: 2024 } },
-  { employee: { nik: 'DEMO-LD3-005', nama: 'Rafi Hidayat', jabatan: 'Teknisi Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-005', jenis: 'Printer', merek: 'Canon PIXMA G3020', sn: 'DEMO-LD3-PR-005', prosesor: 'Kontroler printer terintegrasi', ram: 'Tidak berlaku', penyimpanan: 'Tidak berlaku', ip: '10.43.1.15', status: 'Baik', tahun: 2023 } }
-];
-
-const DEFAULT_KARYAWAN = DEFAULT_INVENTORY_DEMO.map(({ employee, asset }) => ({
-  ...employee,
-  divisi: employee.departemen,
-  status_karyawan: 'APN (HO)',
-  statusInventaris: 'Ada',
-  keteranganInventaris: `Perangkat demo tercatat dengan kode ${asset.kode}.`
-}));
-
-const DEFAULT_HARDWARE = [
-  ...DEFAULT_INVENTORY_DEMO.map(({ employee, asset }) => ({
-    ...asset,
-    mac: '-',
-    tipe_alokasi: 'individu',
-    pemegang: employee.nama,
-    lokasi: employee.lokasi,
-    keterangan_teknis: 'Data sampel simulasi untuk demonstrasi inventaris.'
-  })),
-  { kode: 'INV-CRO-OFF-001', jenis: 'UPS', merek: 'APC Easy UPS BVX1200LI-MS', sn: 'DEMO-CRO-UPS-001', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Baik', tahun: 2023, prosesor: 'Kontroler UPS terintegrasi', ram: 'Tidak berlaku', penyimpanan: 'Tidak berlaku', keterangan_teknis: 'Unit daya cadangan untuk fasilitas kantor CRO.' },
-  { kode: 'INV-CRO-OFF-002', jenis: 'PC Server', merek: 'Dell PowerEdge T150', sn: 'DEMO-CRO-SRV-002', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Baik', tahun: 2024, prosesor: 'Intel Xeon E-2324G', ram: '32 GB ECC', penyimpanan: '2 x 960 GB SSD RAID 1', ip: '10.40.0.10', keterangan_teknis: 'Server kantor CRO untuk layanan internal.' },
-  { kode: 'INV-CRO-OFF-003', jenis: 'Printer', merek: 'Canon imageCLASS MF445dw', sn: 'DEMO-CRO-PR-003', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Sedang Diperbaiki', tahun: 2022, prosesor: 'Kontroler printer terintegrasi', ram: '1 GB', penyimpanan: 'Tidak berlaku', ip: '10.40.0.21', keterangan_teknis: 'Printer bersama kantor CRO.' },
-  { kode: 'INV-CRO-OFF-004', jenis: 'Fingerprint', merek: 'Solution X100-C', sn: 'DEMO-CRO-FP-004', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Baik', tahun: 2023, prosesor: 'Kontroler biometrik terintegrasi', ram: '256 MB', penyimpanan: 'SD Card 8 GB', keterangan_teknis: 'Perangkat pencatat kehadiran kantor CRO.' },
-  { kode: 'INV-CRO-OFF-005', jenis: 'Laptop', merek: 'ASUS ExpertBook B1', sn: 'DEMO-CRO-OFF-LT-005', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Rusak', tahun: 2021, prosesor: 'Intel Core i5-1135G7', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', keterangan_teknis: 'Laptop bersama kantor CRO; sampel simulasi berstatus rusak.' }
-];
-
-const DEFAULT_NETWORK = [
-  { kode: 'IT-SW-001', nama: 'Cisco Catalyst 2960-X 24P', kategori: 'Switch', ip: '192.168.1.1', mac: 'A1:B2:C3:D4:E5:F6', lokasi: 'Rack A - Ruang Server Utama', status: 'Online' },
-  { kode: 'IT-RT-002', nama: 'MikroTik Cloud Core RB4011', kategori: 'Router', ip: '192.168.1.254', mac: 'F1:E2:D3:C4:B5:A6', lokasi: 'Rack A - Ruang Server Utama', status: 'Online' },
-  { kode: 'IT-AP-003', nama: 'Ubiquiti UniFi 6 Long-Range', kategori: 'Access Point', ip: '192.168.1.10', mac: '12:34:56:78:9A:BC', lokasi: 'Koridor Manajemen Lantai 2', status: 'Online' },
-  { kode: 'IT-SV-004', nama: 'Dell PowerEdge R740 2U Rack', kategori: 'Server', ip: '192.168.1.250', mac: 'DE:AD:BE:EF:00:01', lokasi: 'Rack B - Ruang Server Utama', status: 'Online' },
-  { kode: 'IT-FW-005', nama: 'Fortinet FortiGate 60F', kategori: 'Firewall', ip: '192.168.1.253', mac: '90:09:D0:11:22:33', lokasi: 'Rack A - Gateway Boundary', status: 'Maintenance' }
-];
-
 const DEFAULT_KEBUN = [
   { kode_kebun: 'LD1', nama_kebun: 'Ledo 1', kategori: 'Kebun' },
   { kode_kebun: 'LD2', nama_kebun: 'Ledo 2', kategori: 'Kebun' },
@@ -889,28 +834,12 @@ const App = {
     return null;
   },
 
-  // --- SEED DATA AWAL JIKA KOLEKSI MASIH KOSONG ---
+  // --- SEED DATA MASTER AWAL (HANYA KEBUN & JABATAN) ---
+  // Koleksi operasional (karyawan, hardware, network, kendaraan, kehadiran) TIDAK di-auto-seed
+  // agar data uji coba yang sudah dihapus tidak muncul kembali saat refresh.
   async seedIfEmpty() {
     if (!this.isAdmin()) return;
     try {
-      const kSnap = await getDocs(query(collection(db, 'karyawan'), limit(1)));
-      if (kSnap.empty) {
-        for (const item of DEFAULT_KARYAWAN) {
-          await addDoc(collection(db, 'karyawan'), { ...item, updatedAt: serverTimestamp() });
-        }
-      }
-      const hSnap = await getDocs(query(collection(db, 'hardware'), limit(1)));
-      if (hSnap.empty) {
-        for (const item of DEFAULT_HARDWARE) {
-          await addDoc(collection(db, 'hardware'), { ...item, updatedAt: serverTimestamp() });
-        }
-      }
-      const nSnap = await getDocs(query(collection(db, 'network'), limit(1)));
-      if (nSnap.empty) {
-        for (const item of DEFAULT_NETWORK) {
-          await addDoc(collection(db, 'network'), { ...item, updatedAt: serverTimestamp() });
-        }
-      }
       const bSnap = await getDocs(query(collection(db, 'kebun'), limit(1)));
       if (bSnap.empty) {
         for (const item of DEFAULT_KEBUN) {
