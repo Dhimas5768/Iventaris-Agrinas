@@ -67,7 +67,7 @@ const USER_PROFILE_BY_EMAIL = {
 };
 const ROLE_USER_KEBUN = 'user_kebun';
 const USER_KEBUN_LABEL = 'User Kebun';
-const IT_ROLE_NAMES = new Set(['Admin Agrinas', 'IT / Admin IT', 'Manajer IT']);
+const IT_ROLE_NAMES = new Set(['Admin Agrinas', 'IT / Admin IT']);
 const EDIT_ROLE_NAMES = new Set([
   'Pimpinan',
   'HRD',
@@ -359,6 +359,7 @@ const App = {
     if (!user || !user.email) return false;
     if (this.isAdmin(user)) return true;
     const email = user.email.trim().toLowerCase();
+    if (State.editEmails.includes(email)) return false;
     const role = State.userRoles[email] || '';
     if (IT_ROLE_NAMES.has(role)) return true;
     const jabatanDoc = Raw.jabatan.find(j => String(j.nama_jabatan || '').trim().toLowerCase() === role.toLowerCase());
