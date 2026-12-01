@@ -300,6 +300,8 @@ const App = {
       await signOut(auth);
       document.getElementById('user-dropdown').classList.remove('show');
       document.getElementById('form-login').reset();
+      const loginCard = document.getElementById('login-card');
+      if (loginCard) loginCard.classList.remove('show-info');
     }
   },
 
@@ -3997,6 +3999,15 @@ const App = {
       button.setAttribute('aria-pressed', String(isVisible));
       button.setAttribute('aria-label', isVisible ? 'Sembunyikan password' : 'Tampilkan password');
     });
+
+    // Animasi sapuan diagonal halaman login <-> Informasi Akses & QR
+    const loginCard = document.getElementById('login-card');
+    const btnShowAccessInfo = document.getElementById('btn-show-access-info');
+    const btnBackToLogin = document.getElementById('btn-back-to-login');
+    if (loginCard && btnShowAccessInfo && btnBackToLogin) {
+      btnShowAccessInfo.addEventListener('click', () => loginCard.classList.add('show-info'));
+      btnBackToLogin.addEventListener('click', () => loginCard.classList.remove('show-info'));
+    }
 
     document.getElementById('form-admin-access').addEventListener('submit', (e) => this.addAdminEmail(e));
     document.getElementById('form-kebun-user').addEventListener('submit', (e) => this.addKebunUser(e));
