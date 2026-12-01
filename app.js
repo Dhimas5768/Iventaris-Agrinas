@@ -86,6 +86,7 @@ const DEFAULT_KEBUN_USERS = {
   'ledo1@agrinas.co.id': 'Ledo 1',
   'ledo2@agrinas.co.id': 'Ledo 2',
   'ledo3@agrinas.co.id': 'Ledo 3',
+  'ledo4@agrinas.co.id': 'Ledo 4',
   'pks@agrinas.co.id': 'PKS'
 };
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
@@ -715,7 +716,7 @@ const App = {
     const list = document.getElementById('edit-email-list');
     if (!list) return;
     if (State.editEmails.length === 0) {
-      list.innerHTML = '<li class="admin-email-item"><span>Belum ada akun Staf / Level Edit.</span></li>';
+      list.innerHTML = '<li class="admin-email-item"><span>Belum ada akun Pengelola / Level Edit.</span></li>';
       return;
     }
     list.innerHTML = State.editEmails.map(email => `
@@ -755,19 +756,19 @@ const App = {
       return;
     }
     if (State.editEmails.includes(email)) {
-      this.setEditAccessStatus('Email tersebut sudah terdaftar di Staf / Level Edit.', true);
-      this.showToast('Email sudah terdaftar di Staf / Level Edit.', 'warning');
+      this.setEditAccessStatus('Email tersebut sudah terdaftar di Pengelola / Level Edit.', true);
+      this.showToast('Email sudah terdaftar di Pengelola / Level Edit.', 'warning');
       return;
     }
     try {
       await this.saveEditEmailList([...State.editEmails, email]);
       input.value = '';
-      this.setEditAccessStatus(`Akses Staf / Level Edit ditambahkan untuk ${email}.`);
-      this.showToast('Akun Staf / Level Edit berhasil ditambahkan.');
+      this.setEditAccessStatus(`Akses Pengelola / Level Edit ditambahkan untuk ${email}.`);
+      this.showToast('Akun Pengelola / Level Edit berhasil ditambahkan.');
     } catch (error) {
-      console.error('Gagal menambahkan Staf / Level Edit:', error);
-      this.setEditAccessStatus('Gagal menyimpan perubahan Staf / Level Edit.', true);
-      this.showToast('Gagal menambahkan Staf / Level Edit.', 'error');
+      console.error('Gagal menambahkan Pengelola / Level Edit:', error);
+      this.setEditAccessStatus('Gagal menyimpan perubahan Pengelola / Level Edit.', true);
+      this.showToast('Gagal menambahkan Pengelola / Level Edit.', 'error');
     }
   },
 
@@ -775,15 +776,15 @@ const App = {
     if (!this.requireIT()) return;
     const normalizedEmail = String(email || '').trim().toLowerCase();
     if (!State.editEmails.includes(normalizedEmail)) return;
-    if (!confirm(`Hapus ${normalizedEmail} dari daftar Staf / Level Edit?`)) return;
+    if (!confirm(`Hapus ${normalizedEmail} dari daftar Pengelola / Level Edit?`)) return;
     try {
       await this.saveEditEmailList(State.editEmails.filter(item => item !== normalizedEmail));
-      this.setEditAccessStatus(`Akses Staf / Level Edit untuk ${normalizedEmail} telah dihapus.`);
-      this.showToast('Akun Staf / Level Edit berhasil dihapus.');
+      this.setEditAccessStatus(`Akses Pengelola / Level Edit untuk ${normalizedEmail} telah dihapus.`);
+      this.showToast('Akun Pengelola / Level Edit berhasil dihapus.');
     } catch (error) {
-      console.error('Gagal menghapus Staf / Level Edit:', error);
-      this.setEditAccessStatus('Gagal menghapus Staf / Level Edit.', true);
-      this.showToast('Gagal menghapus Staf / Level Edit.', 'error');
+      console.error('Gagal menghapus Pengelola / Level Edit:', error);
+      this.setEditAccessStatus('Gagal menghapus Pengelola / Level Edit.', true);
+      this.showToast('Gagal menghapus Pengelola / Level Edit.', 'error');
     }
   },
 
