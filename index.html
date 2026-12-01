@@ -498,27 +498,33 @@
 
       <!-- ==================== VIEW 3: END-USER HARDWARE ==================== -->
       <div id="view-hardware" class="view-section">
-        <div class="section-header">
+        <div class="section-header hardware-view-header">
           <h2>Master Barang</h2>
-          <div class="section-actions">
-            <div class="filter-tabs" id="hardware-filter-tabs">
-              <button class="filter-tab active" data-filter="all">Semua</button>
-              <button class="filter-tab" data-filter="Laptop">Laptop</button>
-              <button class="filter-tab" data-filter="PC">PC</button>
-              <button class="filter-tab" data-filter="PC Desktop">PC Desktop</button>
-              <button class="filter-tab" data-filter="Printer">Printer</button>
-              <button class="filter-tab" data-filter="Monitor">Monitor</button>
-              <button class="filter-tab" data-filter="UPS">UPS</button>
+          <div class="hardware-toolbar">
+            <div class="hardware-toolbar-filters">
+              <select id="hardware-category-filter" class="asset-status-filter" aria-label="Filter kategori barang">
+                <option value="all">Semua Kategori</option>
+                <option value="Laptop">Laptop</option>
+                <option value="PC">PC</option>
+                <option value="PC Server">PC Server</option>
+                <option value="PC Desktop">PC Desktop</option>
+                <option value="Printer">Printer</option>
+                <option value="Monitor">Monitor</option>
+                <option value="UPS">UPS</option>
+                <option value="Fingerprint">Fingerprint</option>
+              </select>
+              <select id="hardware-status-filter" class="asset-status-filter" aria-label="Filter status hardware">
+                <option value="all">Semua Status</option>
+                <option value="Aktif">Baik</option>
+                <option value="Perlu Servis">Sedang Diperbaiki</option>
+                <option value="Rusak">Rusak</option>
+                <option value="critical">Perlu Servis / Rusak</option>
+              </select>
             </div>
-            <select id="hardware-status-filter" class="asset-status-filter" aria-label="Filter status hardware">
-              <option value="all">Semua Status</option>
-              <option value="Aktif">Aktif</option>
-              <option value="Perlu Servis">Perlu Servis</option>
-              <option value="Rusak">Rusak</option>
-              <option value="critical">Perlu Servis / Rusak</option>
-            </select>
-            <button class="btn btn-primary" id="btn-tambah-hardware" data-admin-only>+ Tambah Barang</button>
-            <button class="btn btn-outline" onclick="app.exportHardwareCSV()"> Ekspor CSV</button>
+            <div class="hardware-toolbar-actions">
+              <button class="btn btn-primary" id="btn-tambah-hardware" data-admin-only>+ Tambah Barang</button>
+              <button class="btn btn-outline" onclick="app.exportHardwareCSV()"> Ekspor CSV</button>
+            </div>
           </div>
         </div>
 
@@ -625,41 +631,35 @@
       <div id="view-inventaris" class="view-section">
         <div class="section-header inventory-view-header">
           <h2>Data Inventaris</h2>
-          <div class="inventory-view-filters">
-            <label class="inventory-search-control">
-              <span class="sr-only">Cari inventaris</span>
-              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                <circle cx="11" cy="11" r="7"></circle>
-                <path d="m20 20-4-4"></path>
-              </svg>
-              <input type="search" id="inventory-search-input" placeholder="Cari nama, kode aset, inventaris, lokasi, jabatan..." autocomplete="off">
-            </label>
-            <label class="inventory-category-control">
-              <span class="sr-only">Filter kategori inventaris</span>
-              <select id="inventory-category-filter">
-                <option value="all">Semua Kategori</option>
-                <option value="Laptop">Laptop</option>
-                <option value="PC">PC</option>
-                <option value="Printer">Printer</option>
-                <option value="UPS">UPS</option>
-                <option value="Fingerprint">Fingerprint</option>
-              </select>
-            </label>
-          </div>
         </div>
 
-        <div class="inventory-location-bar">
-          <span class="inventory-location-label" id="inventory-location-label">Pilih Kebun / PKS / Lokasi</span>
-          <div class="filter-tabs inventory-location-tabs" id="inventory-location-tabs" role="group" aria-labelledby="inventory-location-label"></div>
-        </div>
+        <div class="inventory-filter-bar">
+          <label class="inventory-search-control">
+            <span class="sr-only">Cari inventaris</span>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-4-4"></path>
+            </svg>
+            <input type="search" id="inventory-search-input" placeholder="Cari nama kantor, PIC, kode aset, barang, lokasi..." autocomplete="off">
+            <button type="button" id="btn-clear-inventory-search" class="inventory-search-clear" aria-label="Hapus pencarian" title="Hapus pencarian" hidden>&times;</button>
+          </label>
 
-        <div class="inventory-location-bar inventory-allocation-bar">
-          <span class="inventory-location-label" id="inventory-allocation-label">Tipe Alokasi</span>
-          <div class="filter-tabs inventory-allocation-tabs" id="inventory-allocation-tabs" role="group" aria-labelledby="inventory-allocation-label">
-            <button type="button" class="filter-tab active" data-allocation="all" aria-pressed="true">Semua</button>
-            <button type="button" class="filter-tab" data-allocation="individu" aria-pressed="false">Berdasarkan Orang</button>
-            <button type="button" class="filter-tab" data-allocation="kantor" aria-pressed="false">Berdasarkan Kantor</button>
-          </div>
+          <label class="inventory-category-control">
+            <span class="sr-only">Filter kategori inventaris</span>
+            <select id="inventory-category-filter">
+              <option value="all">Semua Kategori</option>
+              <option value="Laptop">Laptop</option>
+              <option value="PC">PC</option>
+              <option value="PC Server">PC Server</option>
+              <option value="Printer">Printer</option>
+              <option value="UPS">UPS</option>
+              <option value="Fingerprint">Fingerprint</option>
+            </select>
+          </label>
+
+          <div class="inventory-dropdown-wrap" id="inventory-location-tabs" role="group" aria-label="Filter Unit Operasional"></div>
+
+          <div class="inventory-dropdown-wrap" id="inventory-allocation-tabs" role="group" aria-label="Filter Cari Data"></div>
         </div>
 
         <div class="table-wrapper inventory-table-wrapper" id="inventory-asset-table-wrapper">
@@ -700,8 +700,8 @@
                 <tr>
                   <th style="width: 44px;" aria-label="Detail"></th>
                   <th>Nama Karyawan</th>
-                  <th>Lokasi Kerja</th>
                   <th>Jabatan</th>
+                  <th>Departemen</th>
                   <th>Ringkasan Inventaris IT</th>
                 </tr>
               </thead>
@@ -1236,6 +1236,7 @@
                 <option value="">Pilih Jenis...</option>
                 <option value="Laptop">Laptop</option>
                 <option value="PC">PC</option>
+                <option value="PC Server">PC Server</option>
                 <option value="PC Desktop">PC Desktop</option>
                 <option value="Printer">Printer</option>
                 <option value="UPS">UPS</option>
@@ -1258,6 +1259,10 @@
               <input type="text" id="hardware-mac" placeholder="Contoh: AA:BB:CC:11:22:33">
             </div>
             <div class="form-group">
+              <label for="hardware-ip">Alamat IP <span class="form-optional">(opsional)</span></label>
+              <input type="text" id="hardware-ip" placeholder="Contoh: 192.168.1.10">
+            </div>
+            <div class="form-group">
               <label for="hardware-tipe-alokasi">Tipe Kepemilikan / Alokasi <span style="color:var(--danger)">*</span></label>
               <select id="hardware-tipe-alokasi" required>
                 <option value="individu">Per Orang / Karyawan</option>
@@ -1275,9 +1280,11 @@
             <div class="form-group">
               <label for="hardware-status">Kondisi / Status <span style="color:var(--danger)">*</span></label>
               <select id="hardware-status" required>
-                <option value="Aktif">Aktif (Baik)</option>
-                <option value="Perlu Servis">Perlu Servis</option>
+                <option value="Baik">Baik</option>
+                <option value="Sedang Diperbaiki">Sedang Diperbaiki</option>
                 <option value="Rusak">Rusak</option>
+                <option value="Aktif">Aktif (Data lama)</option>
+                <option value="Perlu Servis">Perlu Servis (Data lama)</option>
               </select>
             </div>
             <div class="form-group">
@@ -1651,13 +1658,13 @@
   <div id="modal-inventaris-detail" class="modal-overlay">
     <div class="modal-container inventory-detail-modal">
       <div class="modal-header">
-        <h3>Detail Aset Inventaris</h3>
+        <h3>Detail Inventaris IT</h3>
         <button class="modal-close" data-close="modal-inventaris-detail" aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body">
         <div class="inventory-detail-grid">
           <div class="inventory-detail-item">
-            <span>Kode Aset</span>
+            <span>Kode INV</span>
             <strong id="inventory-detail-code">-</strong>
           </div>
           <div class="inventory-detail-item">
@@ -1665,32 +1672,12 @@
             <strong id="inventory-detail-type">-</strong>
           </div>
           <div class="inventory-detail-item">
-            <span>Merek &amp; Tipe</span>
+            <span>Merek &amp; Model Perangkat</span>
             <strong id="inventory-detail-model">-</strong>
           </div>
           <div class="inventory-detail-item">
             <span>Kondisi</span>
             <div id="inventory-detail-condition">-</div>
-          </div>
-          <div class="inventory-detail-item">
-            <span>Nama Karyawan / Pemegang</span>
-            <strong id="inventory-detail-holder">-</strong>
-          </div>
-          <div class="inventory-detail-item">
-            <span>NIK / NIP</span>
-            <strong id="inventory-detail-nik">-</strong>
-          </div>
-          <div class="inventory-detail-item">
-            <span>Jabatan</span>
-            <strong id="inventory-detail-position">-</strong>
-          </div>
-          <div class="inventory-detail-item">
-            <span>Lokasi Kerja</span>
-            <strong id="inventory-detail-location">-</strong>
-          </div>
-          <div class="inventory-detail-item">
-            <span>Departemen</span>
-            <strong id="inventory-detail-department">-</strong>
           </div>
           <div class="inventory-detail-item">
             <span>Tahun Perolehan</span>
@@ -1705,11 +1692,15 @@
             <strong id="inventory-detail-ram">-</strong>
           </div>
           <div class="inventory-detail-item">
-            <span>Penyimpanan (HDD / SSD)</span>
+            <span>Tipe Penyimpanan (SSD / SD Card)</span>
             <strong id="inventory-detail-storage">-</strong>
           </div>
           <div class="inventory-detail-item">
-            <span>Serial Number</span>
+            <span>Alamat IP</span>
+            <strong id="inventory-detail-ip">-</strong>
+          </div>
+          <div class="inventory-detail-item">
+            <span>Nomor Seri (Serial Number)</span>
             <strong id="inventory-detail-serial">-</strong>
           </div>
           <div class="inventory-detail-item inventory-detail-wide">

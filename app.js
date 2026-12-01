@@ -104,20 +104,51 @@ function getUserFacingError(error) {
 // =======================================================================
 // 2. DATA AWAL (SEED DUMMY JIKA FIRESTORE MASIH KOSONG)
 // =======================================================================
-const DEFAULT_KARYAWAN = [
-  { nik: 'AG-2021-001', nama: 'Ahmad Fauzi', departemen: 'IT Infrastructure', divisi: 'IT Infrastructure', jabatan: 'Manager IT', lokasi: 'Kantor Pusat', statusInventaris: 'Ada', keteranganInventaris: 'Memegang 1 unit Dell OptiPlex 7090 (IT-PC-001).' },
-  { nik: 'AG-2022-015', nama: 'Siti Rahmawati', departemen: 'Keuangan & Akuntansi', divisi: 'Keuangan & Akuntansi', jabatan: 'Staf Keuangan', lokasi: 'Regional Pontianak', statusInventaris: 'Ada', keteranganInventaris: 'Memegang 1 unit Lenovo ThinkPad T14 Gen 3 (IT-LT-002).' },
-  { nik: 'AG-2021-008', nama: 'Budi Santoso', departemen: 'IT Infrastructure', divisi: 'IT Infrastructure', jabatan: 'Network Engineer', lokasi: 'Kantor Pusat', statusInventaris: 'Ada', keteranganInventaris: 'Memegang 1 unit Monitor Samsung S24R350 (IT-MN-004).' },
-  { nik: 'AG-2023-042', nama: 'Dewi Lestari', departemen: 'HRD & GA', divisi: 'HRD & GA', jabatan: 'HR Specialist', lokasi: 'Distrik I', statusInventaris: 'Ada', keteranganInventaris: 'Memegang 1 unit HP ProDesk 400 G7 (IT-PC-005).' },
-  { nik: 'AG-2022-029', nama: 'Rizky Pratama', departemen: 'Operasional Kebun', divisi: 'Operasional Kebun', jabatan: 'Supervisor Operasional', lokasi: 'Distrik II', statusInventaris: 'Tidak', keteranganInventaris: 'Tidak ada perangkat IT pribadi yang tercatat atas nama karyawan.' }
+const DEFAULT_INVENTORY_DEMO = [
+  { employee: { nik: 'DEMO-CRO-001', nama: 'Andi Pratama', jabatan: 'IT Support', departemen: 'IT', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-001', jenis: 'Laptop', merek: 'Lenovo ThinkPad E14 Gen 5', sn: 'DEMO-CRO-LT-001', prosesor: 'Intel Core i5-1335U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.11', status: 'Baik', tahun: 2024 } },
+  { employee: { nik: 'DEMO-CRO-002', nama: 'Maya Sari', jabatan: 'Staf Administrasi', departemen: 'HRD & GA', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-002', jenis: 'PC', merek: 'HP ProDesk 400 G9', sn: 'DEMO-CRO-PC-002', prosesor: 'Intel Core i5-12500', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.12', status: 'Baik', tahun: 2023 } },
+  { employee: { nik: 'DEMO-CRO-003', nama: 'Rudi Hartono', jabatan: 'Supervisor Operasional', departemen: 'Operasional Kebun', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-003', jenis: 'Laptop', merek: 'Dell Latitude 5440', sn: 'DEMO-CRO-LT-003', prosesor: 'Intel Core i5-1345U', ram: '16 GB DDR5', penyimpanan: '512 GB SSD', ip: '10.40.1.13', status: 'Sedang Diperbaiki', tahun: 2023 } },
+  { employee: { nik: 'DEMO-CRO-004', nama: 'Lina Permata', jabatan: 'Staf Keuangan', departemen: 'Keuangan', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-004', jenis: 'Laptop', merek: 'Acer TravelMate P2', sn: 'DEMO-CRO-LT-004', prosesor: 'Intel Core i5-1235U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.14', status: 'Baik', tahun: 2022 } },
+  { employee: { nik: 'DEMO-CRO-005', nama: 'Fajar Nugraha', jabatan: 'Staf Pengadaan', departemen: 'Pengadaan', lokasi: 'CRO' }, asset: { kode: 'INV-CRO-005', jenis: 'Laptop', merek: 'ASUS ExpertBook B1', sn: 'DEMO-CRO-LT-005', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.40.1.15', status: 'Baik', tahun: 2024 } },
+  { employee: { nik: 'DEMO-LD1-001', nama: 'Agus Wibowo', jabatan: 'Asisten Kepala Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-001', jenis: 'Laptop', merek: 'Lenovo V15 G4', sn: 'DEMO-LD1-LT-001', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.41.1.11', status: 'Baik', tahun: 2023 } },
+  { employee: { nik: 'DEMO-LD1-002', nama: 'Sari Wulandari', jabatan: 'Admin Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-002', jenis: 'Laptop', merek: 'Acer Aspire 5 A515', sn: 'DEMO-LD1-LT-002', prosesor: 'Intel Core i5-1235U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.41.1.12', status: 'Baik', tahun: 2022 } },
+  { employee: { nik: 'DEMO-LD1-003', nama: 'Bayu Saputra', jabatan: 'Mandor Lapangan', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-003', jenis: 'PC', merek: 'Dell OptiPlex 3000 SFF', sn: 'DEMO-LD1-PC-003', prosesor: 'Intel Core i3-12100', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', ip: '10.41.1.13', status: 'Sedang Diperbaiki', tahun: 2022 } },
+  { employee: { nik: 'DEMO-LD1-004', nama: 'Rina Oktaviani', jabatan: 'Staf Administrasi', departemen: 'Keuangan', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-004', jenis: 'Laptop', merek: 'HP 245 G9', sn: 'DEMO-LD1-LT-004', prosesor: 'AMD Ryzen 5 5625U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.41.1.14', status: 'Baik', tahun: 2023 } },
+  { employee: { nik: 'DEMO-LD1-005', nama: 'Dedi Kurniawan', jabatan: 'Teknisi Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 1' }, asset: { kode: 'INV-LEDO1-005', jenis: 'Printer', merek: 'Canon PIXMA G2020', sn: 'DEMO-LD1-PR-005', prosesor: 'Kontroler printer terintegrasi', ram: 'Tidak berlaku', penyimpanan: 'Tidak berlaku', ip: '10.41.1.15', status: 'Rusak', tahun: 2021 } },
+  { employee: { nik: 'DEMO-LD2-001', nama: 'Yusuf Maulana', jabatan: 'Asisten Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-001', jenis: 'Laptop', merek: 'Lenovo ThinkPad E14 Gen 4', sn: 'DEMO-LD2-LT-001', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.42.1.11', status: 'Baik', tahun: 2023 } },
+  { employee: { nik: 'DEMO-LD2-002', nama: 'Nina Marlina', jabatan: 'Admin Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-002', jenis: 'PC', merek: 'HP ProDesk 400 G8', sn: 'DEMO-LD2-PC-002', prosesor: 'Intel Core i5-11500', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.42.1.12', status: 'Baik', tahun: 2022 } },
+  { employee: { nik: 'DEMO-LD2-003', nama: 'Hendra Gunawan', jabatan: 'Mandor Perawatan', departemen: 'Operasional Kebun', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-003', jenis: 'Laptop', merek: 'Dell Latitude 3420', sn: 'DEMO-LD2-LT-003', prosesor: 'Intel Core i5-1135G7', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', ip: '10.42.1.13', status: 'Rusak', tahun: 2021 } },
+  { employee: { nik: 'DEMO-LD2-004', nama: 'Putri Handayani', jabatan: 'Staf Keuangan', departemen: 'Keuangan', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-004', jenis: 'Laptop', merek: 'ASUS ExpertBook P1', sn: 'DEMO-LD2-LT-004', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.42.1.14', status: 'Baik', tahun: 2024 } },
+  { employee: { nik: 'DEMO-LD2-005', nama: 'Fikri Ramadhan', jabatan: 'Staf Gudang', departemen: 'Logistik', lokasi: 'Ledo 2' }, asset: { kode: 'INV-LEDO2-005', jenis: 'Laptop', merek: 'Acer TravelMate P2', sn: 'DEMO-LD2-LT-005', prosesor: 'Intel Core i3-1215U', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', ip: '10.42.1.15', status: 'Sedang Diperbaiki', tahun: 2022 } },
+  { employee: { nik: 'DEMO-LD3-001', nama: 'Tono Setiawan', jabatan: 'Asisten Kepala Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-001', jenis: 'Laptop', merek: 'HP ProBook 440 G9', sn: 'DEMO-LD3-LT-001', prosesor: 'Intel Core i5-1235U', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.43.1.11', status: 'Baik', tahun: 2023 } },
+  { employee: { nik: 'DEMO-LD3-002', nama: 'Eka Puspita', jabatan: 'Admin Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-002', jenis: 'Laptop', merek: 'Lenovo V14 G3', sn: 'DEMO-LD3-LT-002', prosesor: 'Intel Core i5-1235U', ram: '8 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.43.1.12', status: 'Baik', tahun: 2022 } },
+  { employee: { nik: 'DEMO-LD3-003', nama: 'Arman Hakim', jabatan: 'Mandor Lapangan', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-003', jenis: 'PC', merek: 'Lenovo ThinkCentre Neo 50s', sn: 'DEMO-LD3-PC-003', prosesor: 'Intel Core i5-12400', ram: '16 GB DDR4', penyimpanan: '512 GB SSD', ip: '10.43.1.13', status: 'Sedang Diperbaiki', tahun: 2023 } },
+  { employee: { nik: 'DEMO-LD3-004', nama: 'Dian Anggraini', jabatan: 'Staf Administrasi', departemen: 'HRD & GA', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-004', jenis: 'Laptop', merek: 'Dell Latitude 3440', sn: 'DEMO-LD3-LT-004', prosesor: 'Intel Core i5-1335U', ram: '16 GB DDR5', penyimpanan: '512 GB SSD', ip: '10.43.1.14', status: 'Baik', tahun: 2024 } },
+  { employee: { nik: 'DEMO-LD3-005', nama: 'Rafi Hidayat', jabatan: 'Teknisi Kebun', departemen: 'Operasional Kebun', lokasi: 'Ledo 3' }, asset: { kode: 'INV-LEDO3-005', jenis: 'Printer', merek: 'Canon PIXMA G3020', sn: 'DEMO-LD3-PR-005', prosesor: 'Kontroler printer terintegrasi', ram: 'Tidak berlaku', penyimpanan: 'Tidak berlaku', ip: '10.43.1.15', status: 'Baik', tahun: 2023 } }
 ];
 
+const DEFAULT_KARYAWAN = DEFAULT_INVENTORY_DEMO.map(({ employee, asset }) => ({
+  ...employee,
+  divisi: employee.departemen,
+  status_karyawan: 'APN (HO)',
+  statusInventaris: 'Ada',
+  keteranganInventaris: `Perangkat demo tercatat dengan kode ${asset.kode}.`
+}));
+
 const DEFAULT_HARDWARE = [
-  { kode: 'IT-PC-001', jenis: 'PC Desktop', merek: 'Dell OptiPlex 7090 Tower', sn: 'DLLX7090-A1B2C3', mac: 'AA:BB:CC:11:22:33', pemegang: 'Ahmad Fauzi', status: 'Aktif', tahun: 2023 },
-  { kode: 'IT-LT-002', jenis: 'Laptop', merek: 'Lenovo ThinkPad T14 Gen 3', sn: 'LNV-TP14-D4E5F6', mac: 'DD:EE:FF:44:55:66', pemegang: 'Siti Rahmawati', status: 'Aktif', tahun: 2024 },
-  { kode: 'IT-PR-003', jenis: 'Printer', merek: 'Epson EcoTank L3210', sn: 'X89K045192', mac: '-', pemegang: 'Shared - Ruang Admin', status: 'Perlu Servis', tahun: 2023 },
-  { kode: 'IT-MN-004', jenis: 'Monitor', merek: 'Samsung 24" S24R350 IPS', sn: 'SMG-S24R-J0K1L2', mac: '-', pemegang: 'Budi Santoso', status: 'Aktif', tahun: 2023 },
-  { kode: 'IT-PC-005', jenis: 'PC Desktop', merek: 'HP ProDesk 400 G7', sn: 'HP-PD400-M3N4O5', mac: '77:88:99:DD:EE:FF', pemegang: 'Dewi Lestari', status: 'Rusak', tahun: 2020 }
+  ...DEFAULT_INVENTORY_DEMO.map(({ employee, asset }) => ({
+    ...asset,
+    mac: '-',
+    tipe_alokasi: 'individu',
+    pemegang: employee.nama,
+    lokasi: employee.lokasi,
+    keterangan_teknis: 'Data sampel simulasi untuk demonstrasi inventaris.'
+  })),
+  { kode: 'INV-CRO-OFF-001', jenis: 'UPS', merek: 'APC Easy UPS BVX1200LI-MS', sn: 'DEMO-CRO-UPS-001', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Baik', tahun: 2023, prosesor: 'Kontroler UPS terintegrasi', ram: 'Tidak berlaku', penyimpanan: 'Tidak berlaku', keterangan_teknis: 'Unit daya cadangan untuk fasilitas kantor CRO.' },
+  { kode: 'INV-CRO-OFF-002', jenis: 'PC Server', merek: 'Dell PowerEdge T150', sn: 'DEMO-CRO-SRV-002', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Baik', tahun: 2024, prosesor: 'Intel Xeon E-2324G', ram: '32 GB ECC', penyimpanan: '2 x 960 GB SSD RAID 1', ip: '10.40.0.10', keterangan_teknis: 'Server kantor CRO untuk layanan internal.' },
+  { kode: 'INV-CRO-OFF-003', jenis: 'Printer', merek: 'Canon imageCLASS MF445dw', sn: 'DEMO-CRO-PR-003', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Sedang Diperbaiki', tahun: 2022, prosesor: 'Kontroler printer terintegrasi', ram: '1 GB', penyimpanan: 'Tidak berlaku', ip: '10.40.0.21', keterangan_teknis: 'Printer bersama kantor CRO.' },
+  { kode: 'INV-CRO-OFF-004', jenis: 'Fingerprint', merek: 'Solution X100-C', sn: 'DEMO-CRO-FP-004', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Baik', tahun: 2023, prosesor: 'Kontroler biometrik terintegrasi', ram: '256 MB', penyimpanan: 'SD Card 8 GB', keterangan_teknis: 'Perangkat pencatat kehadiran kantor CRO.' },
+  { kode: 'INV-CRO-OFF-005', jenis: 'Laptop', merek: 'ASUS ExpertBook B1', sn: 'DEMO-CRO-OFF-LT-005', mac: '-', tipe_alokasi: 'kantor', pemegang: 'Kantor', lokasi: 'CRO', status: 'Rusak', tahun: 2021, prosesor: 'Intel Core i5-1135G7', ram: '8 GB DDR4', penyimpanan: '256 GB SSD', keterangan_teknis: 'Laptop bersama kantor CRO; sampel simulasi berstatus rusak.' }
 ];
 
 const DEFAULT_NETWORK = [
@@ -132,9 +163,9 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'LD1', nama_kebun: 'Ledo 1', kategori: 'Kebun' },
   { kode_kebun: 'LD2', nama_kebun: 'Ledo 2', kategori: 'Kebun' },
   { kode_kebun: 'LD3', nama_kebun: 'Ledo 3', kategori: 'Kebun' },
+  { kode_kebun: 'LD4', nama_kebun: 'Ledo 4', kategori: 'Kebun' },
   { kode_kebun: 'CRO', nama_kebun: 'CRO', kategori: 'Kantor' },
-  { kode_kebun: 'DST', nama_kebun: 'Distrik', kategori: 'Kantor' },
-  { kode_kebun: 'RPN', nama_kebun: 'Regional Pontianak', kategori: 'Kantor' },
+  { kode_kebun: 'KBL', nama_kebun: 'KBL', kategori: 'Kantor' },
   { kode_kebun: 'HO', nama_kebun: 'HO', kategori: 'Kantor' },
   { kode_kebun: 'PKS', nama_kebun: 'PKS', kategori: 'PKS' }
 ];
@@ -197,7 +228,9 @@ const App = {
   inventoryCategoryFilter: 'all',
   inventorySearchQuery: '',
   inventoryLocationFilter: 'all',
+  inventoryLocationListOpen: false,
   inventoryAllocationFilter: 'all',
+  inventoryAllocationListOpen: false,
   jabatanSearchQuery: '',
   itUnitPrompted: false,
   expandedInventoryEmployeeIds: new Set(),
@@ -516,22 +549,24 @@ const App = {
     }
 
     const norm = value => String(value || '').trim().toLowerCase();
-    const employees = Raw.karyawan.filter(item => norm(item.lokasi) === norm(effectiveUnit));
+    const normLoc = value => norm(this.normalizeLocationName(value));
+    const targetUnit = normLoc(effectiveUnit);
+    const employees = Raw.karyawan.filter(item => normLoc(item.lokasi) === targetUnit);
     const names = new Set(employees.map(item => norm(item.nama)));
     const ids = new Set(employees.map(item => item.id));
     State.karyawan = employees;
     State.hardware = Raw.hardware.filter(item =>
-      names.has(norm(item.pemegang)) || norm(item.lokasi) === norm(effectiveUnit)
+      names.has(norm(item.pemegang)) || normLoc(item.lokasi) === targetUnit
     );
-    State.network = Raw.network.filter(item => this.textMentionsKebun(item.lokasi, effectiveUnit));
+    State.network = Raw.network.filter(item => this.textMentionsKebun(this.normalizeLocationName(item.lokasi), effectiveUnit));
     State.kendaraan = Raw.kendaraan.filter(item =>
-      names.has(norm(item.pemegang)) || norm(item.lokasi) === norm(effectiveUnit)
+      names.has(norm(item.pemegang)) || normLoc(item.lokasi) === targetUnit
     );
     State.kehadiran = Raw.kehadiran.filter(item =>
-      ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)) || norm(item.lokasi) === norm(effectiveUnit)
+      ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)) || normLoc(item.lokasi) === targetUnit
     );
     State.kebun = State.assignedKebun
-      ? Raw.kebun.filter(item => norm(item.nama_kebun) === norm(effectiveUnit))
+      ? Raw.kebun.filter(item => normLoc(item.nama_kebun) === targetUnit)
       : Raw.kebun;
   },
 
@@ -710,9 +745,11 @@ const App = {
   populateKebunUserSelect() {
     const select = document.getElementById('kebun-user-kebun');
     if (!select) return;
-    const current = select.value;
-    select.innerHTML = '<option value="">Pilih kebun / lokasi...</option>' +
-      State.kebun.map(item => `<option value="${this.escape(item.nama_kebun)}">${this.escape(item.nama_kebun)}${item.kategori ? ` (${this.escape(item.kategori)})` : ''}</option>`).join('');
+    const current = this.normalizeLocationName(select.value);
+    const locations = this.getSelectableLocations();
+    let options = '<option value="">Pilih kebun / lokasi...</option>' +
+      locations.map(item => `<option value="${this.escape(item.nama_kebun)}">${this.escape(item.nama_kebun)}${item.kategori ? ` (${this.escape(item.kategori)})` : ''}</option>`).join('');
+    select.innerHTML = options;
     if (current) select.value = current;
   },
 
@@ -1130,8 +1167,14 @@ const App = {
     State.activityLogs = [];
     State.hardwareLoaded = false;
     State.networkLoaded = false;
+    this.inventorySearchQuery = '';
+    const invSearchInput = document.getElementById('inventory-search-input');
+    if (invSearchInput) invSearchInput.value = '';
+    this.updateInventorySearchClearButton();
     this.inventoryLocationFilter = 'all';
+    this.inventoryLocationListOpen = false;
     this.inventoryAllocationFilter = 'all';
+    this.inventoryAllocationListOpen = false;
     this.jabatanSearchQuery = '';
     const jabatanSearchInput = document.getElementById('jabatan-search-input');
     if (jabatanSearchInput) jabatanSearchInput.value = '';
@@ -1281,7 +1324,7 @@ const App = {
     }
 
     const activityList = document.getElementById('dashboard-activity-list');
-    const hardwareCriticals = hardware.filter(h => h.status === 'Perlu Servis' || h.status === 'Rusak');
+    const hardwareCriticals = hardware.filter(h => this.matchesAssetStatus(h.status, 'critical'));
     const networkCriticals = network.filter(n => n.status === 'Maintenance' || n.status === 'Offline');
     const criticalCount = hardwareCriticals.length + networkCriticals.length;
 
@@ -1458,7 +1501,7 @@ const App = {
 
     const filtered = State.karyawan.filter(k =>
       [
-        k.nama, k.nik, k.jabatan, k.departemen, k.divisi, k.lokasi,
+        k.nama, k.nik, k.jabatan, k.departemen, k.divisi, this.normalizeLocationName(k.lokasi),
         k.status_karyawan, k.statusInventaris, k.keteranganInventaris,
         k.tanggal_mulai, k.akhir_jabatan, k.status_jabatan
       ].some(value => String(value || '').toLowerCase().includes(keyword))
@@ -1487,7 +1530,7 @@ const App = {
           </td>
           <td class="employee-number-cell">${index + 1}</td>
           <td class="employee-name-cell"><strong>${this.escape(k.nama || '-')}</strong></td>
-          <td>${this.escape(k.lokasi || '-')}</td>
+          <td>${this.escape(this.normalizeLocationName(k.lokasi) || '-')}</td>
           <td>${this.escape(this.getKaryawanDepartemen(k))}</td>
           <td>${this.getKaryawanStatusBadge(k.status_karyawan)}</td>
           <td class="employee-actions-cell">
@@ -1527,7 +1570,7 @@ const App = {
       document.getElementById('karyawan-nama').value = karyawan.nama;
       document.getElementById('karyawan-departemen').value = karyawan.departemen || karyawan.divisi || '';
       document.getElementById('karyawan-jabatan').value = karyawan.jabatan;
-      document.getElementById('karyawan-lokasi').value = karyawan.lokasi || '';
+      document.getElementById('karyawan-lokasi').value = this.normalizeLocationName(karyawan.lokasi) || '';
       document.getElementById('karyawan-status-karyawan').value =
         karyawan.status_karyawan || (karyawan.status_jabatan === 'Kontrak (PKWT)' ? 'Karyawan Kontrak (PKWT)' : '');
       document.getElementById('karyawan-status-inventaris').value = karyawan.statusInventaris || '';
@@ -1654,7 +1697,7 @@ const App = {
     document.getElementById('karyawan-assets-name').textContent = karyawan.nama || '-';
     document.getElementById('karyawan-assets-nik').textContent = karyawan.nik || '-';
     document.getElementById('karyawan-assets-jabatan').textContent = karyawan.jabatan || '-';
-    document.getElementById('karyawan-assets-lokasi').textContent = karyawan.lokasi || '-';
+    document.getElementById('karyawan-assets-lokasi').textContent = this.normalizeLocationName(karyawan.lokasi) || '-';
     document.getElementById('karyawan-assets-count').textContent = `${assets.length} perangkat tercatat`;
 
     const tbody = document.getElementById('karyawan-assets-body');
@@ -1682,7 +1725,7 @@ const App = {
     document.getElementById('detail-karyawan-nama').textContent = karyawan.nama || '-';
     document.getElementById('detail-karyawan-jabatan').textContent = karyawan.jabatan || '-';
     document.getElementById('detail-karyawan-departemen').textContent = this.getKaryawanDepartemen(karyawan);
-    document.getElementById('detail-karyawan-lokasi').textContent = karyawan.lokasi || '-';
+    document.getElementById('detail-karyawan-lokasi').textContent = this.normalizeLocationName(karyawan.lokasi) || '-';
     document.getElementById('detail-karyawan-status-inventaris').innerHTML =
       this.getKaryawanInventoryBadge(karyawan.statusInventaris);
     document.getElementById('detail-karyawan-keterangan-inventaris').textContent =
@@ -1904,21 +1947,51 @@ const App = {
     return `<span class="badge ${style}">${this.escape(kategori || '-')}</span>`;
   },
 
+  normalizeLocationName(locationName) {
+    const location = String(locationName || '').trim();
+    if (/^distrik(?:\s+(?:[ivxlcdm]+|\d+))?$/i.test(location)) return 'KBL';
+    if (/^regional\s+pontianak$/i.test(location)) return 'CRO';
+    if (/^kantor\s+pusat$/i.test(location)) return 'HO';
+    return location;
+  },
+
+  normalizeLocation(loc) {
+    return this.normalizeLocationName(loc);
+  },
+
+  getSelectableLocations() {
+    const source = State.assignedKebun ? State.kebun : [...DEFAULT_KEBUN, ...State.kebun];
+    const locations = new Map();
+    source.forEach(item => {
+      const nama_kebun = this.normalizeLocationName(item.nama_kebun);
+      if (!nama_kebun) return;
+      const key = nama_kebun.toLowerCase();
+      const kategori = ['CRO', 'KBL', 'HO'].includes(nama_kebun)
+        ? 'Kantor'
+        : (item.kategori || '');
+      if (!locations.has(key)) locations.set(key, { ...item, nama_kebun, kategori });
+    });
+    return [...locations.values()];
+  },
+
   countKaryawanAtLocation(namaKebun) {
-    const target = String(namaKebun || '').trim().toLowerCase();
+    const target = this.normalizeLocationName(namaKebun).toLowerCase();
     if (!target) return 0;
-    return State.karyawan.filter(k => String(k.lokasi || '').trim().toLowerCase() === target).length;
+    return State.karyawan.filter(k => this.normalizeLocationName(k.lokasi).toLowerCase() === target).length;
   },
 
   populateKaryawanLokasiDropdown(selectedLokasi = '') {
     const select = document.getElementById('karyawan-lokasi');
     let options = '<option value="">Pilih lokasi kerja...</option>';
-    options += State.kebun.map(k => `<option value="${this.escape(k.nama_kebun)}">${this.escape(k.nama_kebun)}${k.kategori ? ` (${this.escape(k.kategori)})` : ''}</option>`).join('');
+    const locations = this.getSelectableLocations();
+    options += locations.map(k => `<option value="${this.escape(k.nama_kebun)}">${this.escape(k.nama_kebun)}${k.kategori ? ` (${this.escape(k.kategori)})` : ''}</option>`).join('');
     const selected = String(selectedLokasi || '').trim();
-    if (selected && !State.kebun.some(k => String(k.nama_kebun || '').trim().toLowerCase() === selected.toLowerCase())) {
-      options += `<option value="${this.escape(selected)}">${this.escape(selected)} (belum ada di Master Kebun)</option>`;
+    const normalizedSelected = this.normalizeLocationName(selected);
+    if (normalizedSelected && !locations.some(k => k.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase())) {
+      options += `<option value="${this.escape(normalizedSelected)}">${this.escape(normalizedSelected)} (belum ada di Master Kebun)</option>`;
     }
     select.innerHTML = options;
+    if (normalizedSelected) select.value = normalizedSelected;
   },
 
   renderKebunTable() {
@@ -1927,7 +2000,7 @@ const App = {
     this.populateKebunUserSelect();
     const keyword = this.globalKeyword.toLowerCase().trim();
     const filtered = State.kebun.filter(item =>
-      [item.kode_kebun, item.nama_kebun, item.kategori]
+      [item.kode_kebun, this.normalizeLocationName(item.nama_kebun), item.kategori]
         .some(value => String(value || '').toLowerCase().includes(keyword))
     );
 
@@ -1939,27 +2012,30 @@ const App = {
       return;
     }
 
-    tbody.innerHTML = filtered.map((item, index) => `
-      <tr class="kebun-clickable-row" data-kebun-nama="${this.escape(item.nama_kebun || '')}">
+    tbody.innerHTML = filtered.map((item, index) => {
+      const locationName = this.normalizeLocationName(item.nama_kebun);
+      return `
+      <tr class="kebun-clickable-row" data-kebun-nama="${this.escape(locationName || '')}">
         <td>${index + 1}</td>
         <td><span class="asset-tag">${this.escape(item.kode_kebun || '-')}</span></td>
         <td>
           <button type="button" class="kebun-name-link" data-kebun-action="open-inventaris"
-            data-kebun-nama="${this.escape(item.nama_kebun || '')}"
-            title="Lihat Data Inventaris di ${this.escape(item.nama_kebun || '')}">
-            ${this.escape(item.nama_kebun || '-')}
+            data-kebun-nama="${this.escape(locationName || '')}"
+            title="Lihat Data Inventaris di ${this.escape(locationName || '')}">
+            ${this.escape(locationName || '-')}
           </button>
         </td>
         <td>${this.getKebunCategoryBadge(item.kategori)}</td>
         <td>${this.countKaryawanAtLocation(item.nama_kebun)}</td>
         <td style="text-align: center;">
           <div class="action-buttons" style="justify-content: center;">
-            <button type="button" class="btn-icon edit" title="Edit Kebun" aria-label="Edit ${this.escape(item.nama_kebun)}" data-kebun-action="edit" data-id="${this.escape(item.id)}">${this.actionIcon('edit')}</button>
-            <button type="button" class="btn-icon delete" title="Hapus Kebun" aria-label="Hapus ${this.escape(item.nama_kebun)}" data-kebun-action="delete" data-id="${this.escape(item.id)}">${this.actionIcon('delete')}</button>
+            <button type="button" class="btn-icon edit" title="Edit Kebun" aria-label="Edit ${this.escape(locationName)}" data-kebun-action="edit" data-id="${this.escape(item.id)}">${this.actionIcon('edit')}</button>
+            <button type="button" class="btn-icon delete" title="Hapus Kebun" aria-label="Hapus ${this.escape(locationName)}" data-kebun-action="delete" data-id="${this.escape(item.id)}">${this.actionIcon('delete')}</button>
           </div>
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
   },
 
   openKebunModal(kebun = null) {
@@ -1968,7 +2044,7 @@ const App = {
     document.getElementById('modal-kebun-title').textContent = kebun ? 'Edit Kebun / Lokasi' : 'Tambah Kebun / Lokasi';
     document.getElementById('kebun-id').value = kebun ? kebun.id : '';
     document.getElementById('kebun-kode').value = kebun ? kebun.kode_kebun || '' : '';
-    document.getElementById('kebun-nama').value = kebun ? kebun.nama_kebun || '' : '';
+    document.getElementById('kebun-nama').value = kebun ? this.normalizeLocationName(kebun.nama_kebun) || '' : '';
     document.getElementById('kebun-kategori').value = kebun ? kebun.kategori || '' : '';
     this.openModal('modal-kebun');
   },
@@ -2037,7 +2113,9 @@ const App = {
 
   openInventarisForKebun(namaKebun) {
     if (!namaKebun || State.assignedKebun) return;
-    this.inventoryLocationFilter = namaKebun;
+    this.inventoryLocationFilter = this.normalizeLocationName(namaKebun);
+    this.inventoryLocationListOpen = false;
+    this.inventoryAllocationListOpen = false;
     this.navigateTo('inventaris');
   },
 
@@ -2094,15 +2172,17 @@ const App = {
     const select = document.getElementById('hardware-lokasi');
     if (!select) return;
     let options = '<option value="">Pilih Lokasi / Kebun...</option>';
-    options += State.kebun.map(k =>
+    const locations = this.getSelectableLocations();
+    options += locations.map(k =>
       `<option value="${this.escape(k.nama_kebun)}">${this.escape(k.nama_kebun)}${k.kategori ? ` (${this.escape(k.kategori)})` : ''}</option>`
     ).join('');
     const selected = String(selectedLokasi || '').trim();
-    if (selected && !State.kebun.some(k => String(k.nama_kebun || '').trim().toLowerCase() === selected.toLowerCase())) {
-      options += `<option value="${this.escape(selected)}">${this.escape(selected)} (belum ada di Master Kebun)</option>`;
+    const normalizedSelected = this.normalizeLocationName(selected);
+    if (normalizedSelected && !locations.some(k => k.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase())) {
+      options += `<option value="${this.escape(normalizedSelected)}">${this.escape(normalizedSelected)} (belum ada di Master Kebun)</option>`;
     }
     select.innerHTML = options;
-    if (selected) select.value = selected;
+    if (normalizedSelected) select.value = normalizedSelected;
   },
 
   getHardwareAllocationType(item) {
@@ -2120,10 +2200,10 @@ const App = {
   getHardwareLocation(item) {
     if (!item) return '';
     if (this.getHardwareAllocationType(item) === 'kantor') {
-      return String(item.lokasi || '').trim();
+      return this.normalizeLocationName(item.lokasi);
     }
     const employee = this.findHardwareEmployee(item);
-    return String((employee && employee.lokasi) || item.lokasi || '').trim();
+    return this.normalizeLocationName((employee && employee.lokasi) || item.lokasi);
   },
 
   updateHardwareAllocationUI(tipe) {
@@ -2157,8 +2237,8 @@ const App = {
   matchesAssetStatus(status, filter) {
     if (filter === 'all') return true;
     const normalizedStatus = (status || '').toLowerCase();
-    const isActive = normalizedStatus === 'aktif' || normalizedStatus === 'online';
-    const isService = normalizedStatus === 'perlu servis' || normalizedStatus === 'maintenance';
+    const isActive = normalizedStatus === 'aktif' || normalizedStatus === 'online' || normalizedStatus === 'baik';
+    const isService = normalizedStatus === 'perlu servis' || normalizedStatus === 'maintenance' || normalizedStatus === 'sedang diperbaiki';
     const isBroken = normalizedStatus === 'rusak' || normalizedStatus === 'offline';
     if (filter === 'Aktif') return isActive;
     if (filter === 'Perlu Servis') return isService;
@@ -2169,7 +2249,9 @@ const App = {
 
   getHardwareCategory(item) {
     const category = String(item.jenis || '').trim().toLowerCase();
-    return category === 'pc desktop' ? 'PC' : (item.jenis || '');
+    if (category === 'pc desktop') return 'PC';
+    if (category === 'pc server') return 'PC Server';
+    return item.jenis || '';
   },
 
   findHardwareEmployee(item) {
@@ -2304,6 +2386,7 @@ const App = {
       document.getElementById('hardware-merek').value = hardware.merek;
       document.getElementById('hardware-sn').value = hardware.sn;
       document.getElementById('hardware-mac').value = hardware.mac === '-' ? '' : (hardware.mac || '');
+      document.getElementById('hardware-ip').value = hardware.ip === '-' ? '' : (hardware.ip || '');
       if (allocationType === 'individu') {
         document.getElementById('hardware-pemegang').value = hardware.pemegang || '';
       } else {
@@ -2319,6 +2402,7 @@ const App = {
     } else {
       title.textContent = 'Tambah Master Barang';
       document.getElementById('hardware-id').value = '';
+      document.getElementById('hardware-ip').value = '';
       this.updateMacPlaceholder('');
     }
     this.openModal('modal-hardware');
@@ -2329,18 +2413,20 @@ const App = {
     if (!this.requireManager()) return;
     const id = document.getElementById('hardware-id').value;
     const rawMac = document.getElementById('hardware-mac').value.trim();
+    const rawIp = document.getElementById('hardware-ip').value.trim();
     const tipeAlokasi = document.getElementById('hardware-tipe-alokasi').value === 'kantor' ? 'kantor' : 'individu';
     let pemegang = '';
     let lokasi = '';
     if (tipeAlokasi === 'kantor') {
       pemegang = 'Kantor';
-      lokasi = document.getElementById('hardware-lokasi').value.trim();
+      lokasi = this.normalizeLocationName(document.getElementById('hardware-lokasi').value);
     } else {
       pemegang = document.getElementById('hardware-pemegang').value;
-      const emp = State.karyawan.find(k =>
+      const empList = Raw.karyawan.length ? Raw.karyawan : State.karyawan;
+      const emp = empList.find(k =>
         String(k.nama || '').trim().toLowerCase() === String(pemegang || '').trim().toLowerCase()
       );
-      lokasi = emp && emp.lokasi ? String(emp.lokasi).trim() : '';
+      lokasi = emp && emp.lokasi ? this.normalizeLocationName(emp.lokasi) : '';
     }
     const payload = {
       kode: document.getElementById('hardware-kode').value.trim(),
@@ -2348,6 +2434,7 @@ const App = {
       merek: document.getElementById('hardware-merek').value.trim(),
       sn: document.getElementById('hardware-sn').value.trim(),
       mac: rawMac === '' ? '-' : rawMac,
+      ip: rawIp,
       tipe_alokasi: tipeAlokasi,
       pemegang,
       lokasi,
@@ -2413,44 +2500,125 @@ const App = {
     if (!container) return;
     const label = document.getElementById('inventory-location-label');
     if (label) {
-      // Sembunyikan tulisan "Pilih Kebun / PKS / Lokasi" untuk User Kebun
       label.hidden = Boolean(State.assignedKebun);
     }
     if (State.assignedKebun) {
-      // User Kebun: filter terkunci ke kebunnya sendiri
-      const lockedName = this.escape(State.assignedKebun);
-      this.inventoryLocationFilter = State.assignedKebun;
-      container.innerHTML = `<button type="button" class="filter-tab active" data-location="${lockedName}" aria-pressed="true" disabled>${lockedName}</button>`;
+      container.classList.remove('is-open');
+      const lockedName = this.normalizeLocationName(State.assignedKebun);
+      this.inventoryLocationFilter = lockedName;
+      const escapedName = this.escape(lockedName);
+      container.innerHTML = `<button type="button" class="inventory-dropdown-trigger" data-location="${escapedName}" aria-pressed="true" disabled><span class="inventory-dropdown-label">${escapedName}</span></button>`;
       return;
     }
-    const names = State.kebun.map(item => item.nama_kebun).filter(Boolean);
+    const locations = this.getSelectableLocations();
+    const names = locations.map(item => item.nama_kebun);
+    this.inventoryLocationFilter = this.normalizeLocationName(this.inventoryLocationFilter);
     if (this.inventoryLocationFilter !== 'all' && !names.includes(this.inventoryLocationFilter)) {
       this.inventoryLocationFilter = 'all';
     }
-    container.innerHTML = ['all', ...names].map(name => {
-      const active = this.inventoryLocationFilter === name;
-      return `<button type="button" class="filter-tab${active ? ' active' : ''}" data-location="${this.escape(name)}" aria-pressed="${active}">${name === 'all' ? 'Semua' : this.escape(name)}</button>`;
-    }).join('');
+    const groupFor = item => {
+      if (['CRO', 'HO', 'KBL'].includes(item.nama_kebun)) return 'Kantor';
+      if (item.kategori === 'PKS') return 'PKS';
+      if (item.kategori === 'Kebun') return 'Kebun';
+      return 'Lokasi lainnya';
+    };
+    const groupOrder = ['Kantor', 'Kebun', 'PKS', 'Lokasi lainnya'];
+    const groups = groupOrder.map(group => ({
+      group,
+      items: locations.filter(item => groupFor(item) === group)
+    })).filter(entry => entry.items.length);
+    const isExpanded = this.inventoryLocationListOpen;
+    container.classList.toggle('is-open', isExpanded);
+    const activeLabel = this.inventoryLocationFilter === 'all' ? 'All Unit' : this.inventoryLocationFilter;
+    const chevronSvg = '<svg class="inventory-dropdown-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>';
+    container.innerHTML = `
+      <button type="button" class="inventory-dropdown-trigger" data-location-toggle aria-expanded="${isExpanded}" aria-controls="inventory-unit-options">
+        <span class="inventory-dropdown-label">${this.escape(activeLabel)}</span>
+        ${chevronSvg}
+      </button>
+      <div class="inventory-dropdown-menu" id="inventory-unit-options"${isExpanded ? '' : ' hidden'}>
+        <button type="button" class="inventory-dropdown-item${this.inventoryLocationFilter === 'all' ? ' active' : ''}"
+          data-location="all" aria-pressed="${this.inventoryLocationFilter === 'all'}">All Unit</button>
+        ${groups.map(({ group, items }) => `
+          <div class="inventory-unit-group">
+            <span class="inventory-unit-group-label">${this.escape(group)}</span>
+            <div class="inventory-unit-group-options">
+              ${items.map(item => {
+                const active = this.inventoryLocationFilter === item.nama_kebun;
+                return `<button type="button" class="inventory-dropdown-item${active ? ' active' : ''}"
+                  data-location="${this.escape(item.nama_kebun)}" aria-pressed="${active}">${this.escape(item.nama_kebun)}</button>`;
+              }).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
   },
 
   renderInventoryAllocationTabs() {
     const container = document.getElementById('inventory-allocation-tabs');
     if (!container) return;
-    container.querySelectorAll('[data-allocation]').forEach(tab => {
-      const isActive = tab.dataset.allocation === this.inventoryAllocationFilter;
-      tab.classList.toggle('active', isActive);
-      tab.setAttribute('aria-pressed', String(isActive));
-    });
+    const options = [
+      { value: 'all', label: 'Semua Data' },
+      { value: 'individu', label: 'Berdasarkan PIC' },
+      { value: 'kantor', label: 'INV Kantor' }
+    ];
+    const current = options.find(opt => opt.value === this.inventoryAllocationFilter) || options[0];
+    const isExpanded = this.inventoryAllocationListOpen;
+    container.classList.toggle('is-open', isExpanded);
+    const chevronSvg = '<svg class="inventory-dropdown-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>';
+    container.innerHTML = `
+      <button type="button" class="inventory-dropdown-trigger" data-allocation-toggle aria-expanded="${isExpanded}" aria-controls="inventory-allocation-options">
+        <span class="inventory-dropdown-label">${this.escape(current.label)}</span>
+        ${chevronSvg}
+      </button>
+      <div class="inventory-dropdown-menu" id="inventory-allocation-options"${isExpanded ? '' : ' hidden'}>
+        ${options.map(opt => {
+          const active = opt.value === current.value;
+          return `<button type="button" class="inventory-dropdown-item${active ? ' active' : ''}"
+            data-allocation="${opt.value}" aria-pressed="${active}">${this.escape(opt.label)}</button>`;
+        }).join('')}
+      </div>
+    `;
+  },
+
+  updateInventorySearchClearButton() {
+    const clearBtn = document.getElementById('btn-clear-inventory-search');
+    if (clearBtn) {
+      clearBtn.hidden = !String(this.inventorySearchQuery || '').trim();
+    }
+  },
+
+  buildInventoryEmptyStateHtml(colspan, subject = 'data inventaris') {
+    const keyword = this.inventorySearchQuery.trim();
+    const unitLabel = State.assignedKebun
+      ? this.normalizeLocationName(State.assignedKebun)
+      : (this.inventoryLocationFilter !== 'all' ? this.inventoryLocationFilter : '');
+    const catLabel = this.inventoryCategoryFilter !== 'all' ? this.inventoryCategoryFilter : '';
+    const allocLabels = { individu: 'Berdasarkan PIC', kantor: 'INV Kantor' };
+    const allocLabel = allocLabels[this.inventoryAllocationFilter] || '';
+
+    const parts = [];
+    if (keyword) parts.push(`pencarian "${this.escape(keyword)}"`);
+    if (unitLabel) parts.push(`di unit ${this.escape(unitLabel)}`);
+    if (catLabel) parts.push(`kategori ${this.escape(catLabel)}`);
+    if (allocLabel) parts.push(`filter ${this.escape(allocLabel)}`);
+
+    const message = parts.length
+      ? `Tidak ada ${subject} yang cocok (${parts.join(' · ')}).`
+      : `Belum ada ${subject} yang tercatat.`;
+    return `<tr><td colspan="${colspan}" class="text-center inventory-table-empty"><div class="inventory-empty-state"><p>${message}</p></div></td></tr>`;
   },
 
   renderDataInventarisTable() {
+    this.updateInventorySearchClearButton();
     this.renderInventoryLocationTabs();
     this.renderInventoryAllocationTabs();
     const assetWrapper = document.getElementById('inventory-asset-table-wrapper');
     const peopleWrapper = document.getElementById('inventory-people-wrapper');
     const keyword = this.inventorySearchQuery.trim().toLowerCase();
     const category = this.inventoryCategoryFilter;
-    const locationFilter = String(State.assignedKebun || this.inventoryLocationFilter || 'all').trim().toLowerCase();
+    const locationFilter = this.normalizeLocationName(State.assignedKebun || this.inventoryLocationFilter || 'all').toLowerCase();
     const allocationFilter = this.inventoryAllocationFilter || 'all';
 
     if (allocationFilter === 'individu') {
@@ -2474,8 +2642,9 @@ const App = {
       const matchCategory = category === 'all' || this.getHardwareCategory(item).toLowerCase() === category.toLowerCase();
       const searchable = [
         item.kode, item.jenis, item.merek, item.pemegang, itemLocation,
-        item.prosesor, item.ram, item.penyimpanan, item.keterangan_teknis,
-        employee && employee.nama, employee && employee.lokasi,
+        item.prosesor, item.ram, item.penyimpanan, item.ip, item.keterangan_teknis,
+        employee && employee.nama, employee && this.normalizeLocationName(employee.lokasi),
+        employee && this.getKaryawanDepartemen(employee),
         employee && employee.jabatan
       ];
       return matchAllocation && matchLocation && matchCategory && searchable.some(value => String(value || '').toLowerCase().includes(keyword));
@@ -2485,7 +2654,7 @@ const App = {
       `Menampilkan ${filtered.length} dari ${State.hardware.length} inventaris`;
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center inventory-table-empty">Tidak ada inventaris yang cocok.</td></tr>';
+      tbody.innerHTML = this.buildInventoryEmptyStateHtml(7, 'data inventaris');
       return;
     }
 
@@ -2504,7 +2673,7 @@ const App = {
           <td>${this.escape(itemLocation || '-')}</td>
           <td>${this.escape(jabatanText)}</td>
           <td class="inventory-item-name">${this.escape(this.getHardwareCategory(item))} ${this.escape(item.merek || '')}</td>
-          <td>${this.getStatusBadge(item.status)}</td>
+          <td>${this.getInventoryConditionBadge(item.status)}</td>
           <td class="inventory-actions-cell">
             <button type="button" class="inventory-view-button" title="Lihat detail aset"
               aria-label="Lihat detail ${this.escape(item.kode)}"
@@ -2524,7 +2693,7 @@ const App = {
     const norm = value => String(value || '').trim().toLowerCase();
 
     const rows = State.karyawan
-      .filter(emp => locationFilter === 'all' || norm(emp.lokasi) === locationFilter)
+      .filter(emp => locationFilter === 'all' || norm(this.normalizeLocationName(emp.lokasi)) === locationFilter)
       .map(emp => {
         const empName = norm(emp.nama);
         const empAssets = State.hardware.filter(item => {
@@ -2537,10 +2706,10 @@ const App = {
       .filter(({ emp, assets }) => {
         if (category !== 'all' && assets.length === 0) return false;
         if (!keyword) return true;
-        const matchEmp = [emp.nama, emp.nik, emp.jabatan, emp.lokasi, this.getKaryawanDepartemen(emp)]
+        const matchEmp = [emp.nama, emp.nik, emp.jabatan, this.normalizeLocationName(emp.lokasi), this.getKaryawanDepartemen(emp)]
           .some(value => norm(value).includes(keyword));
         const matchAsset = assets.some(item =>
-          [item.kode, item.jenis, item.merek, item.sn, item.prosesor, item.ram, item.penyimpanan, item.keterangan_teknis]
+          [item.kode, item.jenis, item.merek, item.sn, item.prosesor, item.ram, item.penyimpanan, item.ip, item.keterangan_teknis]
             .some(value => norm(value).includes(keyword))
         );
         return matchEmp || matchAsset;
@@ -2553,7 +2722,7 @@ const App = {
     }
 
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="text-center inventory-table-empty">Tidak ada data karyawan yang cocok di lokasi ini.</td></tr>';
+      tbody.innerHTML = this.buildInventoryEmptyStateHtml(5, 'data karyawan');
       return;
     }
 
@@ -2585,7 +2754,7 @@ const App = {
                   <td><span class="asset-tag">${this.escape(asset.kode || '-')}</span></td>
                   <td><strong>${this.escape(this.getHardwareCategory(asset))}</strong> ${this.escape(asset.merek || '')}</td>
                   <td>${this.escape(asset.tahun || asset.tahun_perolehan || '-')}</td>
-                  <td>${this.getStatusBadge(asset.status)}</td>
+                  <td>${this.getInventoryConditionBadge(asset.status)}</td>
                   <td style="text-align: center;">
                     <button type="button" class="inventory-view-button" title="Lihat detail aset"
                       aria-label="Lihat detail ${this.escape(asset.kode)}"
@@ -2616,8 +2785,8 @@ const App = {
               ${this.escape(emp.nama || '-')}
             </button>
           </td>
-          <td>${this.escape(emp.lokasi || '-')}</td>
           <td>${this.escape(emp.jabatan || '-')}</td>
+          <td>${this.escape(this.getKaryawanDepartemen(emp) || '-')}</td>
           <td>${summaryHtml}</td>
         </tr>
         <tr class="inventory-person-detail-row${expanded ? ' is-expanded' : ''}" id="${detailId}">
@@ -2633,28 +2802,22 @@ const App = {
       this.showToast('Barang tidak ditemukan. Muat ulang Data Inventaris sebelum mencoba lagi.', 'warning');
       return;
     }
-    const employee = this.findHardwareEmployee(item);
-    const isKantor = this.getHardwareAllocationType(item) === 'kantor';
     const detailValues = {
       'inventory-detail-code': item.kode,
       'inventory-detail-type': this.getHardwareCategory(item),
       'inventory-detail-model': item.merek,
-      'inventory-detail-holder': isKantor ? `${item.pemegang || 'Kantor'} (Fasilitas Bersama)` : item.pemegang,
-      'inventory-detail-nik': employee && employee.nik,
-      'inventory-detail-position': isKantor ? 'Fasilitas Bersama' : (employee && employee.jabatan),
-      'inventory-detail-location': this.getHardwareLocation(item),
-      'inventory-detail-department': isKantor ? 'Kantor' : (employee && this.getKaryawanDepartemen(employee)),
       'inventory-detail-year': item.tahun || item.tahun_perolehan,
       'inventory-detail-processor': item.prosesor,
       'inventory-detail-ram': item.ram,
       'inventory-detail-storage': item.penyimpanan,
+      'inventory-detail-ip': item.ip,
       'inventory-detail-serial': item.sn,
       'inventory-detail-notes': item.keterangan_teknis
     };
     Object.entries(detailValues).forEach(([elementId, value]) => {
       document.getElementById(elementId).textContent = value || '-';
     });
-    document.getElementById('inventory-detail-condition').innerHTML = this.getStatusBadge(item.status);
+    document.getElementById('inventory-detail-condition').innerHTML = this.getInventoryConditionBadge(item.status);
     document.getElementById('btn-inventory-detail-qr').dataset.assetId = item.id;
     this.openModal('modal-inventaris-detail');
   },
@@ -2950,7 +3113,9 @@ const App = {
     this.networkStatusFilter = 'critical';
     document.getElementById('hardware-status-filter').value = 'critical';
     document.getElementById('network-status-filter').value = 'critical';
-    document.querySelectorAll('#hardware-filter-tabs .filter-tab, #network-filter-tabs .filter-tab')
+    const hwCatFilter = document.getElementById('hardware-category-filter');
+    if (hwCatFilter) hwCatFilter.value = 'all';
+    document.querySelectorAll('#network-filter-tabs .filter-tab')
       .forEach(tab => tab.classList.toggle('active', tab.dataset.filter === 'all'));
     this.navigateTo('hardware');
   },
@@ -3283,7 +3448,7 @@ const App = {
         <td>${this.escape(this.getKaryawanDepartemen(karyawan))}</td>
         <td>${this.getKaryawanStatusBadge(karyawan.status_karyawan)}</td>
         <td class="employee-tenure-cell">${this.renderKaryawanTenure(karyawan)}</td>
-        <td>${this.escape(karyawan.lokasi || '-')}</td>
+        <td>${this.escape(this.normalizeLocationName(karyawan.lokasi) || '-')}</td>
         <td>${this.getKaryawanInventoryBadge(karyawan.statusInventaris)}</td>
         <td class="employee-inventory-notes">${this.escape(karyawan.keteranganInventaris || '-')}</td>
       </tr>
@@ -3322,7 +3487,7 @@ const App = {
         idx + 1, k.nik, k.nama, k.jabatan, this.getKaryawanDepartemen(k),
         this.getKaryawanStatus(k.status_karyawan), this.getKaryawanTenureExportValue(k),
         k.tanggal_mulai, k.akhir_jabatan,
-        this.getEmploymentStatusLabel(k.status_jabatan), k.lokasi, k.statusInventaris, k.keteranganInventaris
+        this.getEmploymentStatusLabel(k.status_jabatan), this.normalizeLocationName(k.lokasi), k.statusInventaris, k.keteranganInventaris
       ]
         .map(value => this.csvCell(value)).join(',') + '\n';
     });
@@ -3559,7 +3724,7 @@ const App = {
     const k = (keyword || '').toLowerCase().trim();
     const matchedKaryawan = State.karyawan.filter(item =>
       [
-        item.nama, item.nik, item.jabatan, item.departemen, item.divisi, item.lokasi, item.status_karyawan,
+        item.nama, item.nik, item.jabatan, item.departemen, item.divisi, this.normalizeLocationName(item.lokasi), item.status_karyawan,
         item.statusInventaris, item.keteranganInventaris,
         item.tanggal_mulai, item.akhir_jabatan, item.status_jabatan
       ].some(value => String(value || '').toLowerCase().includes(k))
@@ -3634,7 +3799,7 @@ const App = {
           <div class="search-result-item" onclick="app.selectSearchResult('karyawan')">
             <div class="item-main">
               <div class="item-title">${this.escape(k.nama)} &bull; <small style="color:var(--text-muted)">${this.escape(k.nik)}</small></div>
-              <div class="item-sub">${this.escape(k.jabatan)} &bull; ${this.escape(this.getKaryawanDepartemen(k))} &bull; ${this.escape(k.lokasi || '-')} &bull; ${this.escape(this.getKaryawanStatus(k.status_karyawan))}</div>
+              <div class="item-sub">${this.escape(k.jabatan)} &bull; ${this.escape(this.getKaryawanDepartemen(k))} &bull; ${this.escape(this.normalizeLocationName(k.lokasi) || '-')} &bull; ${this.escape(this.getKaryawanStatus(k.status_karyawan))}</div>
             </div>
             <span class="btn btn-outline btn-sm">Lihat</span>
           </div>
@@ -3949,10 +4114,20 @@ const App = {
 
   getStatusBadge(status) {
     const s = (status || '').toLowerCase();
-    if (s === 'aktif' || s === 'online') return `<span class="badge-status active">${this.escape(status)}</span>`;
-    if (s === 'perlu servis' || s === 'maintenance') return `<span class="badge-status service">${this.escape(status)}</span>`;
+    if (s === 'aktif' || s === 'online' || s === 'baik') return `<span class="badge-status active">${this.escape(status)}</span>`;
+    if (s === 'perlu servis' || s === 'maintenance' || s === 'sedang diperbaiki') return `<span class="badge-status service">${this.escape(status)}</span>`;
     if (s === 'rusak' || s === 'offline') return `<span class="badge-status broken">${this.escape(status)}</span>`;
     return `<span class="badge">${this.escape(status)}</span>`;
+  },
+
+  getInventoryConditionBadge(status) {
+    const value = String(status || '').toLowerCase();
+    const label = ['aktif', 'online', 'baik'].includes(value)
+      ? 'Baik'
+      : (['perlu servis', 'maintenance', 'sedang diperbaiki'].includes(value)
+        ? 'Sedang Diperbaiki'
+        : (['rusak', 'offline'].includes(value) ? 'Rusak' : (status || '-')));
+    return this.getStatusBadge(label);
   },
 
   actionIcon(name) {
@@ -4107,17 +4282,21 @@ const App = {
 
     window.addEventListener('click', (e) => {
       if (!e.target.closest('.search-box-wrapper')) searchPopup.classList.remove('show');
+      if (!e.target.closest('.inventory-dropdown-wrap') && (this.inventoryLocationListOpen || this.inventoryAllocationListOpen)) {
+        this.inventoryLocationListOpen = false;
+        this.inventoryAllocationListOpen = false;
+        this.renderInventoryLocationTabs();
+        this.renderInventoryAllocationTabs();
+      }
     });
 
-    const hwTabs = document.querySelectorAll('#hardware-filter-tabs .filter-tab');
-    hwTabs.forEach(tab => {
-      tab.addEventListener('click', () => {
-        hwTabs.forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        this.hardwareFilter = tab.dataset.filter;
+    const hwCatSelect = document.getElementById('hardware-category-filter');
+    if (hwCatSelect) {
+      hwCatSelect.addEventListener('change', (e) => {
+        this.hardwareFilter = e.target.value;
         this.renderHardwareTable();
       });
-    });
+    }
 
     const netTabs = document.querySelectorAll('#network-filter-tabs .filter-tab');
     netTabs.forEach(tab => {
@@ -4135,6 +4314,17 @@ const App = {
     });
     document.getElementById('inventory-search-input').addEventListener('input', (e) => {
       this.inventorySearchQuery = e.target.value;
+      this.updateInventorySearchClearButton();
+      this.renderDataInventarisTable();
+    });
+    document.getElementById('btn-clear-inventory-search').addEventListener('click', () => {
+      const invInput = document.getElementById('inventory-search-input');
+      this.inventorySearchQuery = '';
+      if (invInput) {
+        invInput.value = '';
+        invInput.focus();
+      }
+      this.updateInventorySearchClearButton();
       this.renderDataInventarisTable();
     });
     document.getElementById('inventory-category-filter').addEventListener('change', (e) => {
@@ -4247,16 +4437,36 @@ const App = {
     });
 
     document.getElementById('inventory-location-tabs').addEventListener('click', (e) => {
+      const toggle = e.target.closest('[data-location-toggle]');
+      if (toggle && !State.assignedKebun) {
+        e.stopPropagation();
+        this.inventoryLocationListOpen = !this.inventoryLocationListOpen;
+        this.inventoryAllocationListOpen = false;
+        this.renderInventoryLocationTabs();
+        this.renderInventoryAllocationTabs();
+        return;
+      }
       const tab = e.target.closest('[data-location]');
       if (!tab || State.assignedKebun) return;
-      this.inventoryLocationFilter = tab.dataset.location;
+      this.inventoryLocationFilter = this.normalizeLocationName(tab.dataset.location);
+      this.inventoryLocationListOpen = false;
       this.renderDataInventarisTable();
     });
 
     document.getElementById('inventory-allocation-tabs').addEventListener('click', (e) => {
+      const toggle = e.target.closest('[data-allocation-toggle]');
+      if (toggle) {
+        e.stopPropagation();
+        this.inventoryAllocationListOpen = !this.inventoryAllocationListOpen;
+        this.inventoryLocationListOpen = false;
+        this.renderInventoryLocationTabs();
+        this.renderInventoryAllocationTabs();
+        return;
+      }
       const tab = e.target.closest('[data-allocation]');
       if (!tab) return;
       this.inventoryAllocationFilter = tab.dataset.allocation;
+      this.inventoryAllocationListOpen = false;
       this.renderDataInventarisTable();
     });
 
