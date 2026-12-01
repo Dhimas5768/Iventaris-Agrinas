@@ -51,6 +51,8 @@ const firebaseApp = initializeApp(firebaseConfig);
 const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp);
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
+const DEFAULT_IT_EMAILS = [ADMIN_EMAIL];
+const DEFAULT_EDIT_EMAILS = ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id'];
 const DEFAULT_USER_ROLES = {
   'admin@agrinas.co.id': 'Admin Agrinas',
   'pimpinan@agrinas.co.id': 'Pimpinan',
@@ -87,7 +89,7 @@ const DEFAULT_KEBUN_USERS = {
   'pks@agrinas.co.id': 'PKS'
 };
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
-const IT_ONLY_VIEWS = ['jabatan'];
+const IT_ONLY_VIEWS = ['jabatan', 'pengaturan'];
 const KEBUN_USER_HOME_VIEW = 'inventaris';
 const ACCESS_DENIED_MESSAGE = 'Akses ditolak. Akun Anda belum terdaftar dalam daftar peran resmi portal inventaris Agrinas.';
 const DEFAULT_IT_SUPPORT_PHONE = '6282138098917';
@@ -133,7 +135,9 @@ const DEFAULT_JABATAN = [
 // =======================================================================
 const State = {
   user: null,
-  adminEmails: [ADMIN_EMAIL],
+  itEmails: [...DEFAULT_IT_EMAILS],
+  adminEmails: [...DEFAULT_IT_EMAILS],
+  editEmails: [...DEFAULT_EDIT_EMAILS],
   userRoles: { ...DEFAULT_USER_ROLES },
   kebunUsers: { ...DEFAULT_KEBUN_USERS },
   assignedKebun: '',
@@ -306,6 +310,7 @@ const App = {
     document.getElementById('settings-password').value = '';
     this.updateRoleUI(user);
     this.renderAdminEmailList();
+    this.renderEditEmailList();
     this.renderKebunUserList();
   },
 
@@ -345,11 +350,9 @@ const App = {
   },
 
   isAdmin(user = State.user) {
-    return Boolean(
-      user &&
-      user.email &&
-      State.adminEmails.includes(user.email.trim().toLowerCase())
-    );
+    if (!user || !user.email) return false;
+    const email = user.email.trim().toLowerCase();
+    return email === ADMIN_EMAIL || State.itEmails.includes(email) || State.adminEmails.includes(email);
   },
 
   isITUser(user = State.user) {
@@ -366,6 +369,7 @@ const App = {
     if (!user || !user.email) return '';
     if (this.isITUser(user)) return 'it';
     const email = user.email.trim().toLowerCase();
+    if (State.editEmails.includes(email)) return 'edit';
     const role = State.userRoles[email] || '';
     if (role) {
       if (EDIT_ROLE_NAMES.has(role)) return 'edit';
@@ -388,8 +392,9 @@ const App = {
   getUserRole(user = State.user) {
     if (!user || !user.email) return '';
     const email = user.email.trim().toLowerCase();
-    if (State.adminEmails.includes(email)) return 'Admin Agrinas';
+    if (this.isAdmin(user)) return (USER_PROFILE_BY_EMAIL[email] && USER_PROFILE_BY_EMAIL[email].role) || 'Admin IT';
     if (State.userRoles[email]) return State.userRoles[email];
+    if (State.editEmails.includes(email)) return 'Staf Edit';
     return State.kebunUsers[email] ? USER_KEBUN_LABEL : '';
   },
 
@@ -532,14 +537,25 @@ const App = {
   },
 
   normalizeAdminEmails(emails) {
-    if (!Array.isArray(emails)) return [ADMIN_EMAIL];
-    const normalized = [...new Set(
-      emails
+    const list = Array.isArray(emails) ? emails : [];
+    const normalized = [...new Set([
+      ADMIN_EMAIL,
+      ...list
         .filter(email => typeof email === 'string')
         .map(email => email.trim().toLowerCase())
         .filter(Boolean)
+    ])];
+    return normalized;
+  },
+
+  normalizeEditEmails(emails) {
+    if (!Array.isArray(emails)) return [...DEFAULT_EDIT_EMAILS];
+    return [...new Set(
+      emails
+        .filter(email => typeof email === 'string')
+        .map(email => email.trim().toLowerCase())
+        .filter(email => email.includes('@') && email !== ADMIN_EMAIL)
     )];
-    return normalized.length ? normalized : [ADMIN_EMAIL];
   },
 
   normalizeUserRoles(userRoles) {
@@ -568,14 +584,19 @@ const App = {
     try {
       const snapshot = await getDoc(doc(db, 'settings', 'roles'));
       const settings = snapshot.exists() ? snapshot.data() : {};
-      State.adminEmails = this.normalizeAdminEmails(
-        settings.adminEmails
+      const itList = this.normalizeAdminEmails(
+        Array.isArray(settings.itEmails) ? settings.itEmails : settings.adminEmails
       );
+      State.itEmails = itList;
+      State.adminEmails = itList;
+      State.editEmails = this.normalizeEditEmails(settings.editEmails);
       State.userRoles = this.normalizeUserRoles(settings.userRoles);
       State.kebunUsers = this.normalizeKebunUsers(settings.kebunUsers);
     } catch (error) {
       console.error('Gagal membaca daftar akses pengelola dari Firestore:', error);
-      State.adminEmails = [ADMIN_EMAIL];
+      State.itEmails = [...DEFAULT_IT_EMAILS];
+      State.adminEmails = [...DEFAULT_IT_EMAILS];
+      State.editEmails = [...DEFAULT_EDIT_EMAILS];
       State.userRoles = { ...DEFAULT_USER_ROLES };
       State.kebunUsers = { ...DEFAULT_KEBUN_USERS };
     }
@@ -584,15 +605,18 @@ const App = {
   renderAdminEmailList() {
     const list = document.getElementById('admin-email-list');
     if (!list) return;
-    list.innerHTML = State.adminEmails.map(email => `
+    list.innerHTML = State.itEmails.map(email => {
+      const isPrimary = email === ADMIN_EMAIL;
+      return `
       <li class="admin-email-item">
-        <span>${this.escape(email)}</span>
+        <span>${this.escape(email)}${isPrimary ? ' (default)' : ''}</span>
         <button type="button" class="btn btn-outline btn-remove-admin" data-remove-admin="${this.escape(email)}"
-          ${State.adminEmails.length <= 1 ? 'disabled title="Minimal satu Admin Agrinas harus tetap terdaftar"' : ''}>
+          ${isPrimary || State.itEmails.length <= 1 ? 'disabled title="Akun Super Admin default tidak dapat dihapus"' : ''}>
           Hapus
         </button>
       </li>
-    `).join('');
+    `;
+    }).join('');
   },
 
   setAdminAccessStatus(message, isError = false) {
@@ -604,7 +628,8 @@ const App = {
 
   async saveAdminEmailList(emails) {
     const normalized = this.normalizeAdminEmails(emails);
-    await setDoc(doc(db, 'settings', 'roles'), { adminEmails: normalized }, { merge: true });
+    await setDoc(doc(db, 'settings', 'roles'), { itEmails: normalized, adminEmails: normalized }, { merge: true });
+    State.itEmails = normalized;
     State.adminEmails = normalized;
     if (State.user) {
       if (this.hasAuthorizedAccess(State.user)) this.updateRoleUI(State.user);
@@ -615,7 +640,7 @@ const App = {
 
   async addAdminEmail(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireIT()) return;
 
     const input = document.getElementById('admin-access-email');
     const email = input.value.trim().toLowerCase();
@@ -623,59 +648,141 @@ const App = {
       input.reportValidity();
       return;
     }
-    if (State.adminEmails.includes(email)) {
-      this.setAdminAccessStatus('Email tersebut sudah terdaftar sebagai Admin Agrinas.', true);
-      this.showToast('Email tersebut sudah terdaftar sebagai Admin Agrinas.', 'warning');
+    if (State.itEmails.includes(email)) {
+      this.setAdminAccessStatus('Email tersebut sudah terdaftar sebagai Super Admin / Khusus IT.', true);
+      this.showToast('Email tersebut sudah terdaftar sebagai Super Admin / Khusus IT.', 'warning');
       return;
     }
 
     try {
-      await this.saveAdminEmailList([...State.adminEmails, email]);
+      await this.saveAdminEmailList([...State.itEmails, email]);
       input.value = '';
-      this.setAdminAccessStatus(`Akses Admin Agrinas ditambahkan untuk ${email}.`);
-      this.showToast('Akses Admin Agrinas berhasil ditambahkan.');
+      this.setAdminAccessStatus(`Akses Super Admin / Khusus IT ditambahkan untuk ${email}.`);
+      this.showToast('Akses Super Admin / Khusus IT berhasil ditambahkan.');
     } catch (error) {
-      console.error('Gagal menambahkan Admin Agrinas:', error);
-      this.setAdminAccessStatus('Gagal menyimpan perubahan akses Admin. Silakan coba kembali.', true);
-      this.showToast('Gagal menambahkan akses Admin Agrinas.', 'error');
+      console.error('Gagal menambahkan Super Admin / IT:', error);
+      this.setAdminAccessStatus('Gagal menyimpan perubahan akses IT. Silakan coba kembali.', true);
+      this.showToast('Gagal menambahkan akses Super Admin / IT.', 'error');
     }
   },
 
   async removeAdminEmail(email) {
-    if (!this.requireAdmin()) return;
+    if (!this.requireIT()) return;
     const normalizedEmail = email.trim().toLowerCase();
-    if (!State.adminEmails.includes(normalizedEmail)) {
-      this.showToast('Email Admin Agrinas tidak ditemukan.', 'warning');
+    if (normalizedEmail === ADMIN_EMAIL) {
+      this.setAdminAccessStatus('Akun Super Admin default tidak dapat dihapus agar sistem tidak terkunci.', true);
+      this.showToast('Akun Super Admin default tidak dapat dihapus.', 'warning');
       return;
     }
-    if (State.adminEmails.length <= 1) {
-      this.setAdminAccessStatus('Minimal satu Admin Agrinas harus tetap terdaftar.', true);
-      this.showToast('Minimal satu Admin Agrinas harus tetap terdaftar.', 'warning');
+    if (!State.itEmails.includes(normalizedEmail)) {
+      this.showToast('Email Super Admin / IT tidak ditemukan.', 'warning');
       return;
     }
-    if (!confirm(`Hapus ${normalizedEmail} dari daftar Admin Agrinas?`)) return;
+    if (State.itEmails.length <= 1) {
+      this.setAdminAccessStatus('Minimal satu Super Admin / Khusus IT harus tetap terdaftar.', true);
+      this.showToast('Minimal satu Super Admin / Khusus IT harus tetap terdaftar.', 'warning');
+      return;
+    }
+    if (!confirm(`Hapus ${normalizedEmail} dari daftar Super Admin / Khusus IT?`)) return;
 
     const currentUser = State.user;
     const currentEmail = currentUser.email || '';
     const wasCurrentUserRemoved = currentEmail.trim().toLowerCase() === normalizedEmail;
     try {
-      await this.saveAdminEmailList(State.adminEmails.filter(adminEmail => adminEmail !== normalizedEmail));
+      await this.saveAdminEmailList(State.itEmails.filter(adminEmail => adminEmail !== normalizedEmail));
       if (wasCurrentUserRemoved) {
         const remainingRole = this.getUserRole(currentUser);
         if (remainingRole) {
-          alert(`Akses penuh akun ini telah dilepas. Akun tetap dapat mengakses sistem sebagai ${remainingRole} (baca-saja).`);
+          alert(`Akses Super Admin / IT akun ini telah dilepas. Akun tetap dapat mengakses sistem sebagai ${remainingRole}.`);
         } else if (State.user) {
           await this.denyUnauthorizedUser();
           return;
         }
       } else {
-        this.setAdminAccessStatus(`Akses Admin Agrinas untuk ${normalizedEmail} telah dihapus.`);
+        this.setAdminAccessStatus(`Akses Super Admin / IT untuk ${normalizedEmail} telah dihapus.`);
       }
-      this.showToast('Akses Admin Agrinas berhasil dihapus.');
+      this.showToast('Akses Super Admin / IT berhasil dihapus.');
     } catch (error) {
-      console.error('Gagal menghapus Admin Agrinas:', error);
-      this.setAdminAccessStatus('Gagal menyimpan perubahan akses Admin. Silakan coba kembali.', true);
-      this.showToast('Gagal menghapus akses Admin Agrinas.', 'error');
+      console.error('Gagal menghapus Super Admin / IT:', error);
+      this.setAdminAccessStatus('Gagal menyimpan perubahan akses IT. Silakan coba kembali.', true);
+      this.showToast('Gagal menghapus akses Super Admin / IT.', 'error');
+    }
+  },
+
+  // --- STAF / LEVEL EDIT (PENGATURAN, KHUSUS IT) ---
+  renderEditEmailList() {
+    const list = document.getElementById('edit-email-list');
+    if (!list) return;
+    if (State.editEmails.length === 0) {
+      list.innerHTML = '<li class="admin-email-item"><span>Belum ada akun Staf / Level Edit.</span></li>';
+      return;
+    }
+    list.innerHTML = State.editEmails.map(email => `
+      <li class="admin-email-item">
+        <span>${this.escape(email)}</span>
+        <button type="button" class="btn btn-outline btn-remove-admin" data-remove-edit="${this.escape(email)}">Hapus</button>
+      </li>
+    `).join('');
+  },
+
+  setEditAccessStatus(message, isError = false) {
+    const status = document.getElementById('edit-access-status');
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle('error', isError);
+  },
+
+  async saveEditEmailList(emails) {
+    const normalized = this.normalizeEditEmails(emails);
+    await setDoc(doc(db, 'settings', 'roles'), { editEmails: normalized }, { merge: true });
+    State.editEmails = normalized;
+    this.renderEditEmailList();
+  },
+
+  async addEditEmail(e) {
+    e.preventDefault();
+    if (!this.requireIT()) return;
+    const input = document.getElementById('edit-access-email');
+    const email = input.value.trim().toLowerCase();
+    if (!input.checkValidity()) {
+      input.reportValidity();
+      return;
+    }
+    if (State.itEmails.includes(email)) {
+      this.setEditAccessStatus('Email ini sudah terdaftar sebagai Super Admin / Khusus IT.', true);
+      this.showToast('Email sudah terdaftar sebagai Super Admin / Khusus IT.', 'warning');
+      return;
+    }
+    if (State.editEmails.includes(email)) {
+      this.setEditAccessStatus('Email tersebut sudah terdaftar di Staf / Level Edit.', true);
+      this.showToast('Email sudah terdaftar di Staf / Level Edit.', 'warning');
+      return;
+    }
+    try {
+      await this.saveEditEmailList([...State.editEmails, email]);
+      input.value = '';
+      this.setEditAccessStatus(`Akses Staf / Level Edit ditambahkan untuk ${email}.`);
+      this.showToast('Akun Staf / Level Edit berhasil ditambahkan.');
+    } catch (error) {
+      console.error('Gagal menambahkan Staf / Level Edit:', error);
+      this.setEditAccessStatus('Gagal menyimpan perubahan Staf / Level Edit.', true);
+      this.showToast('Gagal menambahkan Staf / Level Edit.', 'error');
+    }
+  },
+
+  async removeEditEmail(email) {
+    if (!this.requireIT()) return;
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!State.editEmails.includes(normalizedEmail)) return;
+    if (!confirm(`Hapus ${normalizedEmail} dari daftar Staf / Level Edit?`)) return;
+    try {
+      await this.saveEditEmailList(State.editEmails.filter(item => item !== normalizedEmail));
+      this.setEditAccessStatus(`Akses Staf / Level Edit untuk ${normalizedEmail} telah dihapus.`);
+      this.showToast('Akun Staf / Level Edit berhasil dihapus.');
+    } catch (error) {
+      console.error('Gagal menghapus Staf / Level Edit:', error);
+      this.setEditAccessStatus('Gagal menghapus Staf / Level Edit.', true);
+      this.showToast('Gagal menghapus Staf / Level Edit.', 'error');
     }
   },
 
@@ -740,8 +847,8 @@ const App = {
       this.setKebunUserStatus('Pilih kebun / lokasi dari Master Kebun.', true);
       return;
     }
-    if (State.adminEmails.includes(email) || State.userRoles[email]) {
-      this.setKebunUserStatus('Email ini sudah terdaftar sebagai Admin / Pimpinan / HRD / Manajer IT.', true);
+    if (State.itEmails.includes(email) || State.editEmails.includes(email) || State.userRoles[email]) {
+      this.setKebunUserStatus('Email ini sudah terdaftar sebagai Super Admin / IT atau Staf Level Edit.', true);
       this.showToast('Email sudah terdaftar dengan role lain.', 'warning');
       return;
     }
@@ -932,10 +1039,16 @@ const App = {
 
     const unsubAdminRoles = onSnapshot(doc(db, 'settings', 'roles'), async (snapshot) => {
       const settings = snapshot.exists() ? snapshot.data() : {};
-      State.adminEmails = this.normalizeAdminEmails(settings.adminEmails);
+      const itList = this.normalizeAdminEmails(
+        Array.isArray(settings.itEmails) ? settings.itEmails : settings.adminEmails
+      );
+      State.itEmails = itList;
+      State.adminEmails = itList;
+      State.editEmails = this.normalizeEditEmails(settings.editEmails);
       State.userRoles = this.normalizeUserRoles(settings.userRoles);
       State.kebunUsers = this.normalizeKebunUsers(settings.kebunUsers);
       this.renderAdminEmailList();
+      this.renderEditEmailList();
       this.renderKebunUserList();
       if (State.user) {
         if (this.hasAuthorizedAccess(State.user)) this.updateRoleUI(State.user);
@@ -1080,6 +1193,9 @@ const App = {
       State.assignedKebun = '';
       State.itSelectedUnit = '';
       State.activeRole = '';
+      State.itEmails = [...DEFAULT_IT_EMAILS];
+      State.adminEmails = [...DEFAULT_IT_EMAILS];
+      State.editEmails = [...DEFAULT_EDIT_EMAILS];
       State.kebunUsers = { ...DEFAULT_KEBUN_USERS };
       this.itUnitPrompted = false;
       document.body.classList.remove('role-user-kebun', 'role-non-it');
@@ -3335,10 +3451,11 @@ const App = {
       });
     });
 
+    const normStatus = value => String(value || '').trim().toLowerCase();
     const total = allAssets.length;
-    const aktif = allAssets.filter(a => a.status === 'Aktif' || a.status === 'Online').length;
-    const servis = allAssets.filter(a => a.status === 'Perlu Servis' || a.status === 'Maintenance').length;
-    const rusak = allAssets.filter(a => a.status === 'Rusak' || a.status === 'Offline').length;
+    const aktif = allAssets.filter(a => ['baik', 'online', 'aktif'].includes(normStatus(a.status))).length;
+    const servis = allAssets.filter(a => ['perlu servis', 'sedang diperbaiki', 'maintenance'].includes(normStatus(a.status))).length;
+    const rusak = allAssets.filter(a => ['rusak', 'offline'].includes(normStatus(a.status))).length;
 
     document.getElementById('audit-total-aset').textContent = total;
     document.getElementById('audit-aset-aktif').textContent = aktif;
@@ -4114,6 +4231,11 @@ const App = {
     }
 
     document.getElementById('form-admin-access').addEventListener('submit', (e) => this.addAdminEmail(e));
+    document.getElementById('form-edit-access').addEventListener('submit', (e) => this.addEditEmail(e));
+    document.getElementById('edit-email-list').addEventListener('click', (e) => {
+      const removeButton = e.target.closest('[data-remove-edit]');
+      if (removeButton) this.removeEditEmail(removeButton.dataset.removeEdit);
+    });
     document.getElementById('form-kebun-user').addEventListener('submit', (e) => this.addKebunUser(e));
     document.getElementById('kebun-user-list').addEventListener('click', (e) => {
       const removeButton = e.target.closest('[data-remove-kebun-user]');
