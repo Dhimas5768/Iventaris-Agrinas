@@ -958,26 +958,26 @@
 
         <div class="settings-grid">
           <div class="settings-card" id="admin-access-card" data-admin-only data-it-only>
-            <h3>Super Admin / Khusus IT (Akses Penuh)</h3>
-            <p class="settings-desc">Akun Khusus IT memiliki akses penuh ke seluruh sistem, Master Jabatan, Pengaturan Sistem, manajemen akun/role, serta hapus log aktivitas.</p>
-            <ul id="admin-email-list" class="admin-email-list" aria-label="Daftar email Super Admin / Khusus IT"></ul>
+            <h3>IT (Akses Penuh)</h3>
+            <p class="settings-desc">Akun IT memiliki akses penuh ke seluruh sistem, Master Jabatan, Pengaturan Sistem, manajemen akun/role, serta hapus log aktivitas.</p>
+            <ul id="admin-email-list" class="admin-email-list" aria-label="Daftar email IT"></ul>
             <form id="form-admin-access">
               <div class="form-group" style="margin-bottom: 12px;">
-                <label for="admin-access-email">Tambah email Super Admin / Khusus IT</label>
+                <label for="admin-access-email">Tambah email IT</label>
                 <input type="email" id="admin-access-email" required placeholder="contoh: it@agrinas.co.id" autocomplete="off">
               </div>
-              <button type="submit" class="btn btn-primary">Tambah Super Admin / IT</button>
+              <button type="submit" class="btn btn-primary">Tambah IT</button>
               <p id="admin-access-status" class="admin-access-status" role="status" aria-live="polite"></p>
             </form>
           </div>
 
           <div class="settings-card" id="edit-access-card" data-admin-only data-it-only>
-            <h3>Pengelola / Level Edit (Operasional)</h3>
+            <h3>Pengelola (Operasional)</h3>
             <p class="settings-desc">Akun Pengelola dapat melihat, menambah, dan mengedit data inventaris operasional, tanpa akses ke Pengaturan Sistem, Master Jabatan, atau manajemen akun.</p>
-            <ul id="edit-email-list" class="admin-email-list" aria-label="Daftar email Pengelola Level Edit"></ul>
+            <ul id="edit-email-list" class="admin-email-list" aria-label="Daftar email Pengelola"></ul>
             <form id="form-edit-access">
               <div class="form-group" style="margin-bottom: 12px;">
-                <label for="edit-access-email">Tambah email Pengelola / Level Edit</label>
+                <label for="edit-access-email">Tambah email Pengelola</label>
                 <input type="email" id="edit-access-email" required placeholder="contoh: pengelola@agrinas.co.id" autocomplete="off">
               </div>
               <button type="submit" class="btn btn-primary">Tambah Pengelola</button>
@@ -986,19 +986,19 @@
           </div>
 
           <div class="settings-card" id="kebun-user-card" data-admin-only data-it-only>
-            <h3>Akun User Kebun / Wilayah (Lihat Saja)</h3>
-            <p class="settings-desc">User Kebun / Wilayah hanya dapat melihat data pada satu atau beberapa lokasi yang dicentang. Akun login tetap dibuat di Firebase Authentication, lalu daftarkan email dan pilih lokasinya di sini.</p>
-            <ul id="kebun-user-list" class="admin-email-list" aria-label="Daftar akun User Kebun"></ul>
+            <h3>User Kebun (Lihat Saja)</h3>
+            <p class="settings-desc">User Kebun hanya dapat melihat data pada satu atau beberapa lokasi yang dicentang. Akun login tetap dibuat di Firebase Authentication, lalu daftarkan email dan pilih lokasinya di sini.</p>
+            <ul id="kebun-user-list" class="admin-email-list" aria-label="Daftar User Kebun"></ul>
             <form id="form-kebun-user">
               <div class="form-group" style="margin-bottom: 12px;">
-                <label for="kebun-user-email">Email User Kebun / Wilayah</label>
-                <input type="email" id="kebun-user-email" required placeholder="contoh: wilayah@agrinas.co.id" autocomplete="off">
+                <label for="kebun-user-email">Email User Kebun</label>
+                <input type="email" id="kebun-user-email" required placeholder="contoh: kebun@agrinas.co.id" autocomplete="off">
               </div>
               <div class="form-group" style="margin-bottom: 12px;">
                 <label>Pilih Lokasi / Unit (bisa lebih dari satu)</label>
                 <div id="kebun-user-kebun-list" class="kebun-checkbox-grid" role="group" aria-label="Pilih lokasi untuk User Kebun"></div>
               </div>
-              <button type="submit" class="btn btn-primary">Simpan Akun User Kebun</button>
+              <button type="submit" class="btn btn-primary">Simpan User Kebun</button>
               <p id="kebun-user-status" class="admin-access-status" role="status" aria-live="polite"></p>
             </form>
           </div>
