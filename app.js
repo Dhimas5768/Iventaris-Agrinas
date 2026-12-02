@@ -2477,7 +2477,7 @@ const App = {
     options += '<optgroup label="Shared / Lokasi Divisi">';
     options += sharedOptions.map(loc => {
       const isSelected = loc === selectedPemegang ? 'selected' : '';
-      return `<option value="${loc}" ${isSelected}>${loc}</option>`;
+      return `<option value="${this.escape(loc)}" ${isSelected}>${this.escape(loc)}</option>`;
     }).join('');
     options += '</optgroup>';
 
