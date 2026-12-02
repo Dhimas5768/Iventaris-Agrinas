@@ -11,6 +11,8 @@ import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   updateProfile,
   updatePassword
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
@@ -81,13 +83,13 @@ const EDIT_ROLE_NAMES = new Set([
   'Asset Keuangan'
 ]);
 const VIEW_ONLY_ROLE_NAMES = new Set(['Kerani', 'User Kebun']);
-// Pemetaan awal akun User Kebun -> nama kebun (dapat ditambah lewat Pengaturan oleh Admin)
+// Pemetaan awal akun User Kebun -> array nama kebun (dapat ditambah lewat Pengaturan oleh Admin)
 const DEFAULT_KEBUN_USERS = {
-  'ledo1@agrinas.co.id': 'Ledo 1',
-  'ledo2@agrinas.co.id': 'Ledo 2',
-  'ledo3@agrinas.co.id': 'Ledo 3',
-  'ledo4@agrinas.co.id': 'Ledo 4',
-  'pks@agrinas.co.id': 'PKS'
+  'ledo1@agrinas.co.id': ['Ledo 1'],
+  'ledo2@agrinas.co.id': ['Ledo 2'],
+  'ledo3@agrinas.co.id': ['Ledo 3'],
+  'ledo4@agrinas.co.id': ['Ledo 4'],
+  'pks@agrinas.co.id': ['PKS', 'PKS Wirata', 'PKS Darmek', 'PKS CP 1', 'PKS Ledo']
 };
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
 const IT_ONLY_VIEWS = ['jabatan', 'pengaturan'];
@@ -108,14 +110,35 @@ function getUserFacingError(error) {
 // 2. DATA MASTER REFERENSI (UNIT KEBUN & JABATAN)
 // =======================================================================
 const DEFAULT_KEBUN = [
+  // Kantor
+  { kode_kebun: 'KBL', nama_kebun: 'KBL', kategori: 'Kantor' },
+  { kode_kebun: 'HO', nama_kebun: 'HO', kategori: 'Kantor' },
+  { kode_kebun: 'CRO', nama_kebun: 'CRO', kategori: 'Kantor' },
+  // Kebun
+  { kode_kebun: 'WR1', nama_kebun: 'Wirata 1', kategori: 'Kebun' },
+  { kode_kebun: 'WR2', nama_kebun: 'Wirata 2', kategori: 'Kebun' },
+  { kode_kebun: 'WR3', nama_kebun: 'Wirata 3', kategori: 'Kebun' },
+  { kode_kebun: 'WHS1', nama_kebun: 'WHS 1', kategori: 'Kebun' },
+  { kode_kebun: 'WHS2', nama_kebun: 'WHS 2', kategori: 'Kebun' },
+  { kode_kebun: 'WHS3', nama_kebun: 'WHS 3', kategori: 'Kebun' },
+  { kode_kebun: 'CP1', nama_kebun: 'CP 1', kategori: 'Kebun' },
+  { kode_kebun: 'CP2', nama_kebun: 'CP 2', kategori: 'Kebun' },
+  { kode_kebun: 'CP3', nama_kebun: 'CP 3', kategori: 'Kebun' },
+  { kode_kebun: 'TKR', nama_kebun: 'Teluk Keramat', kategori: 'Kebun' },
+  { kode_kebun: 'KMP', nama_kebun: 'KMP', kategori: 'Kebun' },
+  { kode_kebun: 'DMK', nama_kebun: 'Darmek', kategori: 'Kebun' },
   { kode_kebun: 'LD1', nama_kebun: 'Ledo 1', kategori: 'Kebun' },
   { kode_kebun: 'LD2', nama_kebun: 'Ledo 2', kategori: 'Kebun' },
   { kode_kebun: 'LD3', nama_kebun: 'Ledo 3', kategori: 'Kebun' },
   { kode_kebun: 'LD4', nama_kebun: 'Ledo 4', kategori: 'Kebun' },
-  { kode_kebun: 'CRO', nama_kebun: 'CRO', kategori: 'Kantor' },
-  { kode_kebun: 'KBL', nama_kebun: 'KBL', kategori: 'Kantor' },
-  { kode_kebun: 'HO', nama_kebun: 'HO', kategori: 'Kantor' },
-  { kode_kebun: 'PKS', nama_kebun: 'PKS', kategori: 'PKS' }
+  // PKS
+  { kode_kebun: 'PKS-WR', nama_kebun: 'PKS Wirata', kategori: 'PKS' },
+  { kode_kebun: 'PKS-DMK', nama_kebun: 'PKS Darmek', kategori: 'PKS' },
+  { kode_kebun: 'PKS-CP1', nama_kebun: 'PKS CP 1', kategori: 'PKS' },
+  { kode_kebun: 'PKS-LD', nama_kebun: 'PKS Ledo', kategori: 'PKS' },
+  // Fasilitas
+  { kode_kebun: 'DMG-KT', nama_kebun: 'Dermaga Kartiasa', kategori: 'Fasilitas' },
+  { kode_kebun: 'GDG-IP', nama_kebun: 'Gudang Interport', kategori: 'Fasilitas' }
 ];
 
 const DEFAULT_JABATAN = [
@@ -142,6 +165,8 @@ const State = {
   userRoles: { ...DEFAULT_USER_ROLES },
   kebunUsers: { ...DEFAULT_KEBUN_USERS },
   assignedKebun: '',
+  assignedKebuns: [],
+  selectedUserUnit: '',
   itSelectedUnit: '',
   activeRole: '',
   itSupportPhone: DEFAULT_IT_SUPPORT_PHONE,
@@ -174,6 +199,7 @@ const App = {
   hardwareFilter: 'all',
   networkFilter: 'all',
   hardwareStatusFilter: 'all',
+  hardwareLocationFilter: 'all',
   networkStatusFilter: 'all',
   inventoryCategoryFilter: 'all',
   inventorySearchQuery: '',
@@ -291,10 +317,28 @@ const App = {
   updateProfileUI(user) {
     const email = user.email || ADMIN_EMAIL;
     const mappedProfile = USER_PROFILE_BY_EMAIL[email.trim().toLowerCase()];
+    const assignedUnits = this.getAssignedKebuns(user);
+    const emailLocal = String(email.split('@')[0] || '').trim();
+    const formattedEmailName = emailLocal
+      ? emailLocal
+          .split(/[._-]+/)
+          .filter(Boolean)
+          .map(part => part.toLowerCase() === 'pks'
+            ? 'PKS'
+            : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+          .join(' ')
+      : '';
+    const fallbackKebunName = assignedUnits.length > 1
+      ? (formattedEmailName ? `User ${formattedEmailName}` : 'User Wilayah')
+      : (assignedUnits.length === 1 ? `User ${assignedUnits[0]}` : 'Admin Agrinas');
     const displayName = mappedProfile
       ? mappedProfile.name
-      : (user.displayName || (this.getAssignedKebun(user) ? `User ${this.getAssignedKebun(user)}` : 'Admin Agrinas'));
-    const initial = mappedProfile ? mappedProfile.initial : displayName.charAt(0).toUpperCase();
+      : (user.displayName || fallbackKebunName);
+    const initial = mappedProfile
+      ? mappedProfile.initial
+      : (assignedUnits.length > 1 && formattedEmailName
+          ? formattedEmailName.charAt(0).toUpperCase()
+          : displayName.charAt(0).toUpperCase());
 
     document.getElementById('header-user-avatar').textContent = initial;
     document.getElementById('info-modal-avatar').textContent = initial;
@@ -319,7 +363,8 @@ const App = {
     const isAdmin = this.isAdmin(user);
     const isIT = this.isITUser(user);
     const canManage = this.canManageData(user);
-    const assignedKebun = isIT ? '' : this.getAssignedKebun(user);
+    const assignedKebuns = isIT ? [] : this.getAssignedKebuns(user);
+    const assignedKebunLabel = assignedKebuns.join(', ');
     const email = user && user.email ? user.email.trim().toLowerCase() : '';
     const roleLabel = (USER_PROFILE_BY_EMAIL[email] && USER_PROFILE_BY_EMAIL[email].role) || this.getUserRole(user);
     const headerRole = document.getElementById('header-user-role');
@@ -331,16 +376,22 @@ const App = {
     document.body.classList.toggle('role-viewer', !canManage);
     document.body.classList.toggle('role-non-admin', !isAdmin);
     document.body.classList.toggle('role-non-it', !isIT);
-    accountRole.textContent = assignedKebun ? `${roleLabel} (${assignedKebun})` : roleLabel;
+    accountRole.textContent = assignedKebunLabel ? `${roleLabel} (${assignedKebunLabel})` : roleLabel;
     accountRole.classList.toggle('badge-success', canManage);
     accountRole.classList.toggle('badge-info', !canManage);
 
-    // Role & kebun aktif: User Kebun (view-only) hanya melihat data kebun yang ditetapkan
-    const isUserKebunViewOnly = Boolean(assignedKebun) && !canManage;
+    // Role & kebun aktif: User Kebun / Wilayah (view-only) hanya melihat data unit yang ditetapkan
+    const isUserKebunViewOnly = assignedKebuns.length > 0 && !canManage;
     document.body.classList.toggle('role-user-kebun', isUserKebunViewOnly);
     State.activeRole = isIT ? 'it' : (canManage ? 'edit' : (isUserKebunViewOnly ? ROLE_USER_KEBUN : 'view'));
-    if (State.assignedKebun !== assignedKebun) {
-      State.assignedKebun = assignedKebun;
+    const prevKey = State.assignedKebuns.join('|');
+    const nextKey = assignedKebuns.join('|');
+    if (prevKey !== nextKey || State.assignedKebun !== assignedKebunLabel) {
+      State.assignedKebuns = assignedKebuns;
+      State.assignedKebun = assignedKebunLabel;
+      if (State.selectedUserUnit && !assignedKebuns.includes(State.selectedUserUnit)) {
+        State.selectedUserUnit = '';
+      }
       this.applyDataScope();
       this.renderAll();
     }
@@ -400,22 +451,44 @@ const App = {
     return State.kebunUsers[email] ? USER_KEBUN_LABEL : '';
   },
 
-  // Nama kebun yang ditetapkan untuk akun User Kebun / unit spesifik ('' jika lintas unit)
-  getAssignedKebun(user = State.user) {
-    if (!user || !user.email) return '';
+  getDynamicPksUnits() {
+    const source = Raw.kebun.length ? Raw.kebun : (State.kebun.length ? State.kebun : DEFAULT_KEBUN);
+    const masterPks = source
+      .filter(item => String(item.kategori || '').trim().toLowerCase() === 'pks')
+      .map(item => this.normalizeLocationName(item.nama_kebun))
+      .filter(Boolean);
+    return this.normalizeKebunList([...DEFAULT_KEBUN_USERS['pks@agrinas.co.id'], ...masterPks]);
+  },
+
+  // Daftar kebun/lokasi yang ditetapkan untuk akun User Kebun / Wilayah (mendukung multi-unit)
+  getAssignedKebuns(user = State.user) {
+    if (!user || !user.email) return [];
     const email = user.email.trim().toLowerCase();
-    if (this.isITUser(user)) return '';
-    if (State.kebunUsers[email]) return String(State.kebunUsers[email]).trim();
+    if (this.isITUser(user)) return [];
+    if (State.kebunUsers[email]) {
+      const configured = this.normalizeKebunList(State.kebunUsers[email]);
+      if (email === 'pks@agrinas.co.id') {
+        const dynamicPks = this.getDynamicPksUnits();
+        return this.normalizeKebunList([...configured, ...dynamicPks]);
+      }
+      return configured;
+    }
     const role = State.userRoles[email] || '';
-    if (role === 'Asisten Keuangan PKS' || role === 'Manager Unit Pabrik') return 'PKS';
-    return '';
+    if (role === 'Asisten Keuangan PKS' || role === 'Manager Unit Pabrik') {
+      return this.getDynamicPksUnits();
+    }
+    return [];
+  },
+
+  getAssignedKebun(user = State.user) {
+    return this.getAssignedKebuns(user).join(', ');
   },
 
   resolveAllowedView(viewId) {
     if (!this.isITUser() && IT_ONLY_VIEWS.includes(viewId)) {
-      return State.assignedKebun && !this.canManageData() ? KEBUN_USER_HOME_VIEW : 'dashboard';
+      return State.assignedKebuns.length > 0 && !this.canManageData() ? KEBUN_USER_HOME_VIEW : 'dashboard';
     }
-    if (State.assignedKebun && !this.canManageData() && KEBUN_USER_RESTRICTED_VIEWS.includes(viewId)) {
+    if (State.assignedKebuns.length > 0 && !this.canManageData() && KEBUN_USER_RESTRICTED_VIEWS.includes(viewId)) {
       return KEBUN_USER_HOME_VIEW;
     }
     return viewId;
@@ -425,42 +498,85 @@ const App = {
     const btn = document.getElementById('btn-switch-unit');
     const label = document.getElementById('header-active-unit-label');
     if (!btn) return;
-    btn.hidden = !isIT;
+    const isMultiUnitUser = !isIT && State.assignedKebuns.length > 1;
+    btn.hidden = !(isIT || isMultiUnitUser);
     if (label) {
-      label.textContent = State.itSelectedUnit || 'Semua Unit';
+      if (isIT) {
+        label.textContent = State.itSelectedUnit || 'Semua Unit';
+      } else if (isMultiUnitUser) {
+        label.textContent = State.selectedUserUnit || 'Semua Unit Saya';
+      }
     }
   },
 
+  renderITUnitCategoryOptions(category) {
+    const subunitPanel = document.getElementById('it-subunit-panel');
+    const subunitTitle = document.getElementById('it-subunit-title');
+    const subunitGrid = document.getElementById('it-subunit-options');
+    if (!subunitPanel || !subunitGrid) return;
+    const locations = this.getSelectableLocations().filter(item =>
+      this.getLocationCategoryGroup(item) === category
+    );
+    if (subunitTitle) subunitTitle.textContent = `Pilih Unit ${category}:`;
+    subunitGrid.innerHTML = locations.length
+      ? locations.map(item => `
+          <button type="button" class="unit-subunit-btn${State.itSelectedUnit === item.nama_kebun ? ' is-active' : ''}" data-unit-direct="${this.escape(item.nama_kebun)}">${this.escape(item.nama_kebun)}</button>
+        `).join('')
+      : `<span style="font-size: 0.82rem; color: var(--text-muted);">Belum ada unit pada kategori ${this.escape(category)}.</span>`;
+    subunitPanel.hidden = false;
+  },
+
   openUnitSelectorModal(isInitialPrompt = false) {
-    if (!this.isITUser()) return;
+    const isIT = this.isITUser();
+    const isMultiUnitUser = !isIT && State.assignedKebuns.length > 1;
+    if (!isIT && !isMultiUnitUser) return;
+
     const modal = document.getElementById('modal-select-unit');
     const closeBtn = document.getElementById('btn-close-select-unit');
+    const primaryGrid = document.getElementById('it-unit-primary-options');
     const subunitPanel = document.getElementById('it-subunit-panel');
-    const subunitGrid = document.getElementById('it-subunit-options');
+    const userMultiPanel = document.getElementById('user-multiunit-panel');
+    const userMultiGrid = document.getElementById('user-multiunit-options');
     if (!modal) return;
 
-    modal.dataset.lockOutside = isInitialPrompt ? 'true' : 'false';
-    if (closeBtn) closeBtn.hidden = isInitialPrompt;
+    modal.dataset.lockOutside = isIT && isInitialPrompt ? 'true' : 'false';
+    if (closeBtn) closeBtn.hidden = isIT && isInitialPrompt;
 
-    // Render sub-unit Kebun secara dinamis dari Master Kebun (fallback Ledo 1, Ledo 2, Ledo 3)
-    const kebunList = Raw.kebun
-      .filter(k => String(k.kategori || '').toLowerCase() === 'kebun')
-      .map(k => k.nama_kebun)
-      .filter(Boolean);
-    const subUnits = kebunList.length ? kebunList : ['Ledo 1', 'Ledo 2', 'Ledo 3'];
-    if (subunitGrid) {
-      subunitGrid.innerHTML = subUnits.map(name => `
-        <button type="button" class="unit-subunit-btn${State.itSelectedUnit === name ? ' is-active' : ''}" data-unit-direct="${this.escape(name)}">${this.escape(name)}</button>
-      `).join('');
+    if (isMultiUnitUser) {
+      if (primaryGrid) primaryGrid.hidden = true;
+      if (subunitPanel) subunitPanel.hidden = true;
+      if (userMultiPanel) userMultiPanel.hidden = false;
+      if (userMultiGrid) {
+        const allActive = !State.selectedUserUnit;
+        userMultiGrid.innerHTML = `
+          <button type="button" class="unit-subunit-btn${allActive ? ' is-active' : ''}" data-user-unit="all">Semua Unit Saya</button>
+          ${State.assignedKebuns.map(name => `
+            <button type="button" class="unit-subunit-btn${State.selectedUserUnit === name ? ' is-active' : ''}" data-user-unit="${this.escape(name)}">${this.escape(name)}</button>
+          `).join('')}
+        `;
+      }
+      this.openModal('modal-select-unit');
+      return;
     }
 
-    const isCurrentlyKebun = subUnits.includes(State.itSelectedUnit);
-    if (subunitPanel) subunitPanel.hidden = !isCurrentlyKebun;
+    if (primaryGrid) primaryGrid.hidden = false;
+    if (userMultiPanel) userMultiPanel.hidden = true;
+
+    const activeLoc = State.itSelectedUnit
+      ? this.getSelectableLocations().find(item => item.nama_kebun.toLowerCase() === State.itSelectedUnit.toLowerCase())
+      : null;
+    const activeCategory = activeLoc ? this.getLocationCategoryGroup(activeLoc) : '';
+
+    if (activeCategory) {
+      this.renderITUnitCategoryOptions(activeCategory);
+    } else if (subunitPanel) {
+      subunitPanel.hidden = true;
+    }
+
     modal.querySelectorAll('.unit-option-card').forEach(card => {
-      const matchKebun = card.dataset.unitCategory === 'Kebun' && isCurrentlyKebun;
-      const matchPks = card.dataset.unitDirect === 'PKS' && State.itSelectedUnit === 'PKS';
+      const matchCat = Boolean(activeCategory && card.dataset.unitCategory === activeCategory);
       const matchAll = card.dataset.unitDirect === 'all' && !State.itSelectedUnit && !isInitialPrompt;
-      card.classList.toggle('is-selected', Boolean(matchKebun || matchPks || matchAll));
+      card.classList.toggle('is-selected', Boolean(matchCat || matchAll));
     });
 
     this.openModal('modal-select-unit');
@@ -472,11 +588,26 @@ const App = {
     State.itSelectedUnit = selected;
     this.itUnitPrompted = true;
     this.inventoryLocationFilter = selected || 'all';
+    this.hardwareLocationFilter = 'all';
     this.updateHeaderUnitIndicator(true);
     this.applyDataScope();
     this.closeModal('modal-select-unit');
     this.renderAll();
     this.showToast(`Unit operasional aktif: ${selected || 'Semua Unit'}.`);
+  },
+
+  applyUserSelectedUnit(unitValue) {
+    if (State.assignedKebuns.length <= 1) return;
+    const selected = unitValue === 'all' ? '' : this.normalizeLocationName(unitValue);
+    if (selected && !State.assignedKebuns.includes(selected)) return;
+    State.selectedUserUnit = selected;
+    this.inventoryLocationFilter = selected || 'all';
+    this.hardwareLocationFilter = 'all';
+    this.updateHeaderUnitIndicator(false);
+    this.applyDataScope();
+    this.closeModal('modal-select-unit');
+    this.renderAll();
+    this.showToast(`Unit aktif: ${selected || 'Semua Unit Saya'}.`);
   },
 
   textMentionsKebun(text, kebun) {
@@ -486,11 +617,17 @@ const App = {
     return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(String(text || '').toLowerCase());
   },
 
-  // Isi State.* dari Raw.*; User Kebun & IT yang memilih unit hanya menerima data unit tersebut
+  // Isi State.* dari Raw.*; User Kebun (1 atau multi-unit) & IT yang memilih unit hanya menerima data unit tersebut
   applyDataScope() {
     State.jabatan = Raw.jabatan;
-    const effectiveUnit = State.assignedKebun || (this.isITUser() ? State.itSelectedUnit : '');
-    if (!effectiveUnit) {
+    let activeUnits = [];
+    if (State.assignedKebuns.length > 0) {
+      activeUnits = State.selectedUserUnit ? [State.selectedUserUnit] : State.assignedKebuns;
+    } else if (this.isITUser() && State.itSelectedUnit) {
+      activeUnits = [State.itSelectedUnit];
+    }
+
+    if (activeUnits.length === 0) {
       State.karyawan = Raw.karyawan;
       State.hardware = Raw.hardware;
       State.network = Raw.network;
@@ -502,34 +639,66 @@ const App = {
 
     const norm = value => String(value || '').trim().toLowerCase();
     const normLoc = value => norm(this.normalizeLocationName(value));
-    const targetUnit = normLoc(effectiveUnit);
-    const employees = Raw.karyawan.filter(item => normLoc(item.lokasi) === targetUnit);
+    const unitSet = new Set(activeUnits.map(normLoc));
+    const matchesAnyUnitText = text => activeUnits.some(unit =>
+      this.textMentionsKebun(this.normalizeLocationName(text), unit)
+    );
+
+    const employees = Raw.karyawan.filter(item => unitSet.has(normLoc(item.lokasi)));
     const names = new Set(employees.map(item => norm(item.nama)));
     const ids = new Set(employees.map(item => item.id));
     State.karyawan = employees;
-    State.hardware = Raw.hardware.filter(item =>
-      names.has(norm(item.pemegang)) || normLoc(item.lokasi) === targetUnit
-    );
-    State.network = Raw.network.filter(item => this.textMentionsKebun(this.normalizeLocationName(item.lokasi), effectiveUnit));
+    State.hardware = Raw.hardware.filter(item => {
+      const loc = normLoc(item.lokasi);
+      if (loc) return unitSet.has(loc);
+      return names.has(norm(item.pemegang));
+    });
+    State.network = Raw.network.filter(item => matchesAnyUnitText(item.lokasi));
     State.kendaraan = Raw.kendaraan.filter(item =>
-      names.has(norm(item.pemegang)) || normLoc(item.lokasi) === targetUnit
+      names.has(norm(item.pemegang)) || unitSet.has(normLoc(item.lokasi))
     );
     State.kehadiran = Raw.kehadiran.filter(item =>
-      ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)) || normLoc(item.lokasi) === targetUnit
+      ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)) || unitSet.has(normLoc(item.lokasi))
     );
-    State.kebun = State.assignedKebun
-      ? Raw.kebun.filter(item => normLoc(item.nama_kebun) === targetUnit)
+    State.kebun = State.assignedKebuns.length > 0
+      ? Raw.kebun.filter(item => unitSet.has(normLoc(item.nama_kebun)))
       : Raw.kebun;
   },
 
-  // Akun bawaan (kode) selalu berlaku; daftar dari Firestore (settings/roles.kebunUsers) menambah atau menimpa.
+  normalizeKebunList(val) {
+    const rawItems = Array.isArray(val) ? val : (typeof val === 'string' ? [val] : []);
+    const seen = new Set();
+    const result = [];
+    rawItems.forEach(item => {
+      if (typeof item !== 'string') return;
+      const cleaned = this.normalizeLocationName(item);
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(cleaned);
+      }
+    });
+    return result;
+  },
+
+  // Akun bawaan (kode) selalu berlaku; daftar dari Firestore (settings/roles.kebunUsers) mendukung string lama & array multi-unit.
   normalizeKebunUsers(value) {
-    const normalized = { ...DEFAULT_KEBUN_USERS };
+    const normalized = {};
+    Object.entries(DEFAULT_KEBUN_USERS).forEach(([email, units]) => {
+      normalized[email] = this.normalizeKebunList(units);
+    });
     if (!value || typeof value !== 'object' || Array.isArray(value)) return normalized;
-    Object.entries(value).forEach(([email, kebun]) => {
+    Object.entries(value).forEach(([email, kebunVal]) => {
       const normalizedEmail = String(email).trim().toLowerCase();
-      const kebunName = typeof kebun === 'string' ? kebun.trim() : '';
-      if (normalizedEmail.includes('@') && kebunName) normalized[normalizedEmail] = kebunName;
+      const unitList = this.normalizeKebunList(kebunVal);
+      if (normalizedEmail.includes('@') && unitList.length > 0) {
+        const isLegacySinglePks = normalizedEmail === 'pks@agrinas.co.id' &&
+          unitList.length === 1 && unitList[0].toLowerCase() === 'pks';
+        normalized[normalizedEmail] = isLegacySinglePks
+          ? this.normalizeKebunList(DEFAULT_KEBUN_USERS['pks@agrinas.co.id'])
+          : unitList;
+      }
     });
     return normalized;
   },
@@ -797,14 +966,30 @@ const App = {
   },
 
   populateKebunUserSelect() {
-    const select = document.getElementById('kebun-user-kebun');
-    if (!select) return;
-    const current = this.normalizeLocationName(select.value);
+    const container = document.getElementById('kebun-user-kebun-list');
+    if (!container) return;
+    const checkedValues = new Set(
+      Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value)
+    );
     const locations = this.getSelectableLocations();
-    let options = '<option value="">Pilih kebun / lokasi...</option>' +
-      locations.map(item => `<option value="${this.escape(item.nama_kebun)}">${this.escape(item.nama_kebun)}${item.kategori ? ` (${this.escape(item.kategori)})` : ''}</option>`).join('');
-    select.innerHTML = options;
-    if (current) select.value = current;
+    if (locations.length === 0) {
+      container.innerHTML = '<span style="font-size: 0.78rem; color: var(--text-muted);">Belum ada lokasi di Master Kebun.</span>';
+      return;
+    }
+    const groups = this.groupLocationsByCategory(locations);
+    container.innerHTML = groups.map(({ group, items }) => `
+      <div class="kebun-checkbox-group-title">${this.escape(group)}</div>
+      ${items.map(item => {
+        const val = this.escape(item.nama_kebun);
+        const checked = checkedValues.has(item.nama_kebun) ? ' checked' : '';
+        return `
+          <label class="kebun-checkbox-item">
+            <input type="checkbox" name="kebun-user-units" value="${val}"${checked}>
+            <span>${val}</span>
+          </label>
+        `;
+      }).join('')}
+    `).join('');
   },
 
   renderKebunUserList() {
@@ -814,11 +999,19 @@ const App = {
     if (entries.length === 0) {
       list.innerHTML = '<li class="admin-email-item"><span>Belum ada akun User Kebun.</span></li>';
     } else {
-      list.innerHTML = entries.map(([email, kebun]) => {
+      list.innerHTML = entries.map(([email, kebunVal]) => {
         const isBuiltIn = Object.prototype.hasOwnProperty.call(DEFAULT_KEBUN_USERS, email);
+        const baseUnits = this.normalizeKebunList(kebunVal);
+        const units = email === 'pks@agrinas.co.id'
+          ? this.normalizeKebunList([...baseUnits, ...this.getDynamicPksUnits()])
+          : baseUnits;
+        const badgesHtml = units.map(u => `<span class="kebun-unit-pill">${this.escape(u)}</span>`).join('');
         return `
         <li class="admin-email-item">
-          <span>${this.escape(email)} &rarr; ${this.escape(kebun)}${isBuiltIn ? ' (bawaan)' : ''}</span>
+          <div class="kebun-user-info">
+            <span>${this.escape(email)}${isBuiltIn ? ' (bawaan)' : ''}</span>
+            <div class="kebun-unit-badges">${badgesHtml}</div>
+          </div>
           <button type="button" class="btn btn-outline btn-remove-admin" data-remove-kebun-user="${this.escape(email)}"${isBuiltIn ? ' disabled title="Akun bawaan sistem tidak dapat dihapus dari menu ini"' : ''}>Hapus</button>
         </li>
       `;
@@ -836,31 +1029,38 @@ const App = {
 
   async addKebunUser(e) {
     e.preventDefault();
-    if (!this.requireAdmin()) return;
+    if (!this.requireIT()) return;
     const emailInput = document.getElementById('kebun-user-email');
-    const kebunSelect = document.getElementById('kebun-user-kebun');
+    const checkboxContainer = document.getElementById('kebun-user-kebun-list');
     const email = emailInput.value.trim().toLowerCase();
-    const kebun = kebunSelect.value;
     if (!emailInput.checkValidity()) {
       emailInput.reportValidity();
       return;
     }
-    if (!kebun || !State.kebun.some(item => item.nama_kebun === kebun)) {
-      this.setKebunUserStatus('Pilih kebun / lokasi dari Master Kebun.', true);
+    const selectedUnits = checkboxContainer
+      ? Array.from(checkboxContainer.querySelectorAll('input[type="checkbox"]:checked'))
+          .map(cb => this.normalizeLocationName(cb.value))
+          .filter(Boolean)
+      : [];
+    if (selectedUnits.length === 0) {
+      this.setKebunUserStatus('Centang minimal satu lokasi / unit dari Master Kebun.', true);
+      this.showToast('Pilih minimal satu lokasi untuk User Kebun.', 'warning');
       return;
     }
     if (State.itEmails.includes(email) || State.editEmails.includes(email) || State.userRoles[email]) {
-      this.setKebunUserStatus('Email ini sudah terdaftar sebagai Super Admin / IT atau Staf Level Edit.', true);
+      this.setKebunUserStatus('Email ini sudah terdaftar sebagai Super Admin / IT atau Pengelola Level Edit.', true);
       this.showToast('Email sudah terdaftar dengan role lain.', 'warning');
       return;
     }
 
     try {
-      await this.saveKebunUsers({ ...State.kebunUsers, [email]: kebun });
+      await this.saveKebunUsers({ ...State.kebunUsers, [email]: selectedUnits });
       emailInput.value = '';
-      kebunSelect.value = '';
-      this.setKebunUserStatus(`Akun ${email} ditetapkan sebagai User Kebun ${kebun}.`);
-      this.showToast('Akun User Kebun berhasil disimpan.');
+      if (checkboxContainer) {
+        checkboxContainer.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+      }
+      this.setKebunUserStatus(`Akun ${email} ditetapkan untuk unit: ${selectedUnits.join(', ')}.`);
+      this.showToast('Akun User Kebun / Wilayah berhasil disimpan.');
     } catch (error) {
       console.error('Gagal menyimpan akun User Kebun:', error);
       this.setKebunUserStatus('Gagal menyimpan akun User Kebun. Silakan coba kembali.', true);
@@ -947,12 +1147,25 @@ const App = {
   // Koleksi operasional (karyawan, hardware, network, kendaraan, kehadiran) TIDAK di-auto-seed
   // agar data uji coba yang sudah dihapus tidak muncul kembali saat refresh.
   async seedIfEmpty() {
-    if (!this.isAdmin()) return;
+    if (!this.isITUser()) return;
     try {
-      const bSnap = await getDocs(query(collection(db, 'kebun'), limit(1)));
-      if (bSnap.empty) {
-        for (const item of DEFAULT_KEBUN) {
+      const bSnap = await getDocs(collection(db, 'kebun'));
+      const existingNames = new Set();
+      const existingCodes = new Set();
+      bSnap.forEach(docSnap => {
+        const data = docSnap.data() || {};
+        const name = this.normalizeLocationName(data.nama_kebun).toLowerCase();
+        const code = String(data.kode_kebun || '').trim().toLowerCase();
+        if (name) existingNames.add(name);
+        if (code) existingCodes.add(code);
+      });
+      for (const item of DEFAULT_KEBUN) {
+        const nameKey = this.normalizeLocationName(item.nama_kebun).toLowerCase();
+        const codeKey = String(item.kode_kebun || '').trim().toLowerCase();
+        if (!existingNames.has(nameKey) && !existingCodes.has(codeKey)) {
           await addDoc(collection(db, 'kebun'), { ...item, updatedAt: serverTimestamp() });
+          existingNames.add(nameKey);
+          existingCodes.add(codeKey);
         }
       }
       const jSnap = await getDocs(query(collection(db, 'jabatan'), limit(1)));
@@ -1069,10 +1282,10 @@ const App = {
       this.setItSupportSettingsStatus('Nomor WhatsApp tidak dapat disinkronkan. Periksa koneksi atau izin Firestore.', true);
     });
 
-    const kebunScope = State.assignedKebun;
+    const kebunScopeList = State.assignedKebuns.slice(0, 30);
     const scopedQuery = (colName, field = 'lokasi') => (
-      kebunScope
-        ? query(collection(db, colName), where(field, '==', kebunScope))
+      kebunScopeList.length > 0
+        ? query(collection(db, colName), where(field, 'in', kebunScopeList))
         : collection(db, colName)
     );
 
@@ -1193,6 +1406,8 @@ const App = {
     Raw.jabatan = [];
     if (!options.keepAccess) {
       State.assignedKebun = '';
+      State.assignedKebuns = [];
+      State.selectedUserUnit = '';
       State.itSelectedUnit = '';
       State.activeRole = '';
       State.itEmails = [...DEFAULT_IT_EMAILS];
@@ -2027,17 +2242,52 @@ const App = {
     return State.karyawan.filter(k => this.normalizeLocationName(k.lokasi).toLowerCase() === target).length;
   },
 
-  populateKaryawanLokasiDropdown(selectedLokasi = '') {
-    const select = document.getElementById('karyawan-lokasi');
-    let options = '<option value="">Pilih lokasi kerja...</option>';
-    const locations = this.getSelectableLocations();
-    options += locations.map(k => `<option value="${this.escape(k.nama_kebun)}">${this.escape(k.nama_kebun)}${k.kategori ? ` (${this.escape(k.kategori)})` : ''}</option>`).join('');
+  getLocationCategoryGroup(item) {
+    const nama = this.normalizeLocationName(item && item.nama_kebun);
+    const kat = String((item && item.kategori) || '').trim().toLowerCase();
+    if (['KBL', 'HO', 'CRO'].includes(nama) || kat === 'kantor') return 'Kantor';
+    if (kat === 'kebun') return 'Kebun';
+    if (kat === 'pks') return 'PKS';
+    if (kat === 'fasilitas') return 'Fasilitas';
+    return 'Lokasi lainnya';
+  },
+
+  groupLocationsByCategory(locations) {
+    const groupOrder = ['Kantor', 'Kebun', 'PKS', 'Fasilitas', 'Lokasi lainnya'];
+    return groupOrder.map(group => ({
+      group,
+      items: locations.filter(item => this.getLocationCategoryGroup(item) === group)
+    })).filter(entry => entry.items.length > 0);
+  },
+
+  buildGroupedLocationOptionsHtml(locations, defaultOptionHtml, selectedLokasi = '', appendMissingLabel = true) {
+    let options = defaultOptionHtml;
+    const groups = this.groupLocationsByCategory(locations);
+    options += groups.map(({ group, items }) => `
+      <optgroup label="${this.escape(group)}">
+        ${items.map(k => `<option value="${this.escape(k.nama_kebun)}">${this.escape(k.nama_kebun)}</option>`).join('')}
+      </optgroup>
+    `).join('');
     const selected = String(selectedLokasi || '').trim();
     const normalizedSelected = this.normalizeLocationName(selected);
-    if (normalizedSelected && !locations.some(k => k.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase())) {
+    if (appendMissingLabel && normalizedSelected && normalizedSelected !== 'all' &&
+        !locations.some(k => k.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase())) {
       options += `<option value="${this.escape(normalizedSelected)}">${this.escape(normalizedSelected)} (belum ada di Master Kebun)</option>`;
     }
-    select.innerHTML = options;
+    return options;
+  },
+
+  populateKaryawanLokasiDropdown(selectedLokasi = '') {
+    const select = document.getElementById('karyawan-lokasi');
+    if (!select) return;
+    const locations = this.getSelectableLocations();
+    const normalizedSelected = this.normalizeLocationName(String(selectedLokasi || '').trim());
+    select.innerHTML = this.buildGroupedLocationOptionsHtml(
+      locations,
+      '<option value="">Pilih lokasi kerja...</option>',
+      normalizedSelected,
+      true
+    );
     if (normalizedSelected) select.value = normalizedSelected;
   },
 
@@ -2218,17 +2468,14 @@ const App = {
   populateHardwareLokasiDropdown(selectedLokasi = '') {
     const select = document.getElementById('hardware-lokasi');
     if (!select) return;
-    let options = '<option value="">Pilih Lokasi / Kebun...</option>';
     const locations = this.getSelectableLocations();
-    options += locations.map(k =>
-      `<option value="${this.escape(k.nama_kebun)}">${this.escape(k.nama_kebun)}${k.kategori ? ` (${this.escape(k.kategori)})` : ''}</option>`
-    ).join('');
-    const selected = String(selectedLokasi || '').trim();
-    const normalizedSelected = this.normalizeLocationName(selected);
-    if (normalizedSelected && !locations.some(k => k.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase())) {
-      options += `<option value="${this.escape(normalizedSelected)}">${this.escape(normalizedSelected)} (belum ada di Master Kebun)</option>`;
-    }
-    select.innerHTML = options;
+    const normalizedSelected = this.normalizeLocationName(String(selectedLokasi || '').trim());
+    select.innerHTML = this.buildGroupedLocationOptionsHtml(
+      locations,
+      '<option value="">Pilih Lokasi / Kebun...</option>',
+      normalizedSelected,
+      true
+    );
     if (normalizedSelected) select.value = normalizedSelected;
   },
 
@@ -2265,11 +2512,56 @@ const App = {
       pemegangSelect.disabled = isKantor;
       pemegangSelect.required = !isKantor;
     }
-    if (lokasiGroup) lokasiGroup.hidden = !isKantor;
+    if (lokasiGroup) lokasiGroup.hidden = false;
     if (lokasiSelect) {
-      lokasiSelect.disabled = !isKantor;
-      lokasiSelect.required = isKantor;
+      lokasiSelect.disabled = false;
+      lokasiSelect.required = true;
     }
+  },
+
+  populateHardwareLocationFilter() {
+    const select = document.getElementById('hardware-location-filter');
+    if (!select) return;
+
+    const allKnown = this.getSelectableLocations();
+    const findLocationObj = name => {
+      const cleaned = this.normalizeLocationName(name);
+      return allKnown.find(l => l.nama_kebun.toLowerCase() === cleaned.toLowerCase()) || { nama_kebun: cleaned, kategori: '' };
+    };
+
+    let rawLocations = [];
+    if (State.assignedKebuns.length > 0) {
+      const scopeNames = State.selectedUserUnit ? [State.selectedUserUnit] : State.assignedKebuns;
+      rawLocations = scopeNames.map(findLocationObj);
+    } else if (this.isITUser() && State.itSelectedUnit) {
+      rawLocations = [findLocationObj(State.itSelectedUnit)];
+    } else {
+      rawLocations = allKnown;
+    }
+
+    const seen = new Set();
+    const uniqueLocations = [];
+    rawLocations.forEach(item => {
+      const cleaned = this.normalizeLocationName(item && item.nama_kebun);
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueLocations.push({ ...item, nama_kebun: cleaned });
+      }
+    });
+
+    if (this.hardwareLocationFilter !== 'all' && !seen.has(this.hardwareLocationFilter.toLowerCase())) {
+      this.hardwareLocationFilter = 'all';
+    }
+
+    select.innerHTML = this.buildGroupedLocationOptionsHtml(
+      uniqueLocations,
+      '<option value="all">Semua Lokasi</option>',
+      this.hardwareLocationFilter,
+      false
+    );
+    select.value = this.hardwareLocationFilter;
   },
 
   updateMacPlaceholder(jenis) {
@@ -2345,6 +2637,7 @@ const App = {
   },
 
   renderHardwareTable() {
+    this.populateHardwareLocationFilter();
     const tbody = document.getElementById('table-hardware-body');
     const keyword = this.globalKeyword.toLowerCase().trim();
 
@@ -2353,17 +2646,20 @@ const App = {
         this.getHardwareCategory(item).toLowerCase() === this.hardwareFilter.toLowerCase() ||
         (this.hardwareFilter === 'PC Desktop' && this.getHardwareCategory(item) === 'PC');
       const matchStatus = this.matchesAssetStatus(item.status, this.hardwareStatusFilter);
+      const itemLokasi = this.normalizeLocationName(item.lokasi);
+      const matchLocation = this.hardwareLocationFilter === 'all' ||
+        itemLokasi.toLowerCase() === this.hardwareLocationFilter.toLowerCase();
       const matchSearch = [
-        item.kode, item.jenis, item.merek, item.sn, item.mac, item.pemegang,
+        item.kode, item.jenis, item.merek, itemLokasi, item.sn, item.mac, item.pemegang,
         item.prosesor, item.ram, item.penyimpanan, item.keterangan_teknis
       ].some(value => String(value || '').toLowerCase().includes(keyword));
-      return matchFilter && matchStatus && matchSearch;
+      return matchFilter && matchStatus && matchLocation && matchSearch;
     });
 
     document.getElementById('showing-hardware').textContent = `Menampilkan ${filtered.length} dari ${State.hardware.length} barang`;
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada barang yang cocok.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada barang yang cocok.</td></tr>';
       return;
     }
 
@@ -2372,6 +2668,7 @@ const App = {
       const expanded = this.expandedHardwareIds.has(item.id);
       const detailsId = `barang-details-${id}`;
       const year = item.tahun || item.tahun_perolehan || '-';
+      const lokasiDisplay = this.normalizeLocationName(item.lokasi) || '-';
       return `
         <tr class="barang-summary-row${expanded ? ' is-expanded' : ''}">
           <td class="barang-expand-cell">
@@ -2385,6 +2682,7 @@ const App = {
           <td><span class="asset-tag">${this.escape(item.kode || '-')}</span></td>
           <td><strong>${this.escape(this.getHardwareCategory(item) || '-')}</strong></td>
           <td class="barang-model-cell">${this.escape(item.merek || '-')}</td>
+          <td>${this.escape(lokasiDisplay)}</td>
           <td>${this.escape(year)}</td>
           <td>${this.getStatusBadge(item.status)}</td>
           <td class="barang-actions-cell">
@@ -2402,7 +2700,7 @@ const App = {
           </td>
         </tr>
         <tr class="barang-detail-row${expanded ? ' is-expanded' : ''}">
-          <td colspan="7">
+          <td colspan="8">
             <div class="barang-detail-clip" id="${detailsId}" aria-hidden="${!expanded}">
               <div class="barang-detail-inner">${this.renderHardwareExpandedDetails(item)}</div>
             </div>
@@ -2420,7 +2718,9 @@ const App = {
 
     this.populatePemegangDropdown(hardware ? hardware.pemegang : '');
     const allocationType = hardware ? this.getHardwareAllocationType(hardware) : 'individu';
-    const existingLokasi = hardware ? this.getHardwareLocation(hardware) : '';
+    const existingLokasi = hardware
+      ? this.getHardwareLocation(hardware)
+      : (this.isITUser() && State.itSelectedUnit ? this.normalizeLocationName(State.itSelectedUnit) : '');
     this.populateHardwareLokasiDropdown(existingLokasi);
     document.getElementById('hardware-tipe-alokasi').value = allocationType;
     this.updateHardwareAllocationUI(allocationType);
@@ -2436,9 +2736,8 @@ const App = {
       document.getElementById('hardware-ip').value = hardware.ip === '-' ? '' : (hardware.ip || '');
       if (allocationType === 'individu') {
         document.getElementById('hardware-pemegang').value = hardware.pemegang || '';
-      } else {
-        document.getElementById('hardware-lokasi').value = existingLokasi;
       }
+      document.getElementById('hardware-lokasi').value = existingLokasi;
       document.getElementById('hardware-status').value = hardware.status;
       document.getElementById('hardware-tahun').value = hardware.tahun || '';
       document.getElementById('hardware-prosesor').value = hardware.prosesor || '';
@@ -2450,6 +2749,9 @@ const App = {
       title.textContent = 'Tambah Master Barang';
       document.getElementById('hardware-id').value = '';
       document.getElementById('hardware-ip').value = '';
+      if (existingLokasi) {
+        document.getElementById('hardware-lokasi').value = existingLokasi;
+      }
       this.updateMacPlaceholder('');
     }
     this.openModal('modal-hardware');
@@ -2462,19 +2764,14 @@ const App = {
     const rawMac = document.getElementById('hardware-mac').value.trim();
     const rawIp = document.getElementById('hardware-ip').value.trim();
     const tipeAlokasi = document.getElementById('hardware-tipe-alokasi').value === 'kantor' ? 'kantor' : 'individu';
-    let pemegang = '';
-    let lokasi = '';
-    if (tipeAlokasi === 'kantor') {
-      pemegang = 'Kantor';
-      lokasi = this.normalizeLocationName(document.getElementById('hardware-lokasi').value);
-    } else {
-      pemegang = document.getElementById('hardware-pemegang').value;
-      const empList = Raw.karyawan.length ? Raw.karyawan : State.karyawan;
-      const emp = empList.find(k =>
-        String(k.nama || '').trim().toLowerCase() === String(pemegang || '').trim().toLowerCase()
-      );
-      lokasi = emp && emp.lokasi ? this.normalizeLocationName(emp.lokasi) : '';
+    const lokasi = this.normalizeLocationName(document.getElementById('hardware-lokasi').value);
+    if (!lokasi) {
+      this.showToast('Lokasi / Kebun wajib dipilih.', 'warning');
+      return;
     }
+    const pemegang = tipeAlokasi === 'kantor'
+      ? 'Kantor'
+      : document.getElementById('hardware-pemegang').value;
     const payload = {
       kode: document.getElementById('hardware-kode').value.trim(),
       jenis: document.getElementById('hardware-jenis').value,
@@ -2547,36 +2844,33 @@ const App = {
     if (!container) return;
     const label = document.getElementById('inventory-location-label');
     if (label) {
-      label.hidden = Boolean(State.assignedKebun);
+      label.hidden = State.assignedKebuns.length > 0;
     }
-    if (State.assignedKebun) {
+    if (State.assignedKebuns.length === 1) {
       container.classList.remove('is-open');
-      const lockedName = this.normalizeLocationName(State.assignedKebun);
+      const lockedName = this.normalizeLocationName(State.assignedKebuns[0]);
       this.inventoryLocationFilter = lockedName;
       const escapedName = this.escape(lockedName);
       container.innerHTML = `<button type="button" class="inventory-dropdown-trigger" data-location="${escapedName}" aria-pressed="true" disabled><span class="inventory-dropdown-label">${escapedName}</span></button>`;
       return;
     }
-    const locations = this.getSelectableLocations();
+    const isMultiUnitUser = State.assignedKebuns.length > 1;
+    const locations = isMultiUnitUser
+      ? State.assignedKebuns.map(name => {
+          const found = this.getSelectableLocations().find(l => l.nama_kebun.toLowerCase() === name.toLowerCase());
+          return found || { nama_kebun: name, kategori: '' };
+        })
+      : this.getSelectableLocations();
     const names = locations.map(item => item.nama_kebun);
     this.inventoryLocationFilter = this.normalizeLocationName(this.inventoryLocationFilter);
     if (this.inventoryLocationFilter !== 'all' && !names.includes(this.inventoryLocationFilter)) {
       this.inventoryLocationFilter = 'all';
     }
-    const groupFor = item => {
-      if (['CRO', 'HO', 'KBL'].includes(item.nama_kebun)) return 'Kantor';
-      if (item.kategori === 'PKS') return 'PKS';
-      if (item.kategori === 'Kebun') return 'Kebun';
-      return 'Lokasi lainnya';
-    };
-    const groupOrder = ['Kantor', 'Kebun', 'PKS', 'Lokasi lainnya'];
-    const groups = groupOrder.map(group => ({
-      group,
-      items: locations.filter(item => groupFor(item) === group)
-    })).filter(entry => entry.items.length);
+    const groups = this.groupLocationsByCategory(locations);
     const isExpanded = this.inventoryLocationListOpen;
     container.classList.toggle('is-open', isExpanded);
-    const activeLabel = this.inventoryLocationFilter === 'all' ? 'All Unit' : this.inventoryLocationFilter;
+    const allLabel = isMultiUnitUser ? 'Semua Unit Saya' : 'All Unit';
+    const activeLabel = this.inventoryLocationFilter === 'all' ? allLabel : this.inventoryLocationFilter;
     const chevronSvg = '<svg class="inventory-dropdown-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>';
     container.innerHTML = `
       <button type="button" class="inventory-dropdown-trigger" data-location-toggle aria-expanded="${isExpanded}" aria-controls="inventory-unit-options">
@@ -2585,7 +2879,7 @@ const App = {
       </button>
       <div class="inventory-dropdown-menu" id="inventory-unit-options"${isExpanded ? '' : ' hidden'}>
         <button type="button" class="inventory-dropdown-item${this.inventoryLocationFilter === 'all' ? ' active' : ''}"
-          data-location="all" aria-pressed="${this.inventoryLocationFilter === 'all'}">All Unit</button>
+          data-location="all" aria-pressed="${this.inventoryLocationFilter === 'all'}">${allLabel}</button>
         ${groups.map(({ group, items }) => `
           <div class="inventory-unit-group">
             <span class="inventory-unit-group-label">${this.escape(group)}</span>
@@ -2665,7 +2959,9 @@ const App = {
     const peopleWrapper = document.getElementById('inventory-people-wrapper');
     const keyword = this.inventorySearchQuery.trim().toLowerCase();
     const category = this.inventoryCategoryFilter;
-    const locationFilter = this.normalizeLocationName(State.assignedKebun || this.inventoryLocationFilter || 'all').toLowerCase();
+    const locationFilter = State.assignedKebuns.length === 1
+      ? this.normalizeLocationName(State.assignedKebuns[0]).toLowerCase()
+      : this.normalizeLocationName(this.inventoryLocationFilter || 'all').toLowerCase();
     const allocationFilter = this.inventoryAllocationFilter || 'all';
 
     if (allocationFilter === 'individu') {
@@ -3157,11 +3453,14 @@ const App = {
     this.hardwareFilter = 'all';
     this.networkFilter = 'all';
     this.hardwareStatusFilter = 'critical';
+    this.hardwareLocationFilter = 'all';
     this.networkStatusFilter = 'critical';
     document.getElementById('hardware-status-filter').value = 'critical';
     document.getElementById('network-status-filter').value = 'critical';
     const hwCatFilter = document.getElementById('hardware-category-filter');
     if (hwCatFilter) hwCatFilter.value = 'all';
+    const hwLocFilter = document.getElementById('hardware-location-filter');
+    if (hwLocFilter) hwLocFilter.value = 'all';
     document.querySelectorAll('#network-filter-tabs .filter-tab')
       .forEach(tab => tab.classList.toggle('active', tab.dataset.filter === 'all'));
     this.navigateTo('hardware');
@@ -3543,15 +3842,56 @@ const App = {
   },
 
   exportHardwareCSV() {
-    let csv = 'Kode Aset,Jenis Perangkat,Merek & Tipe,Serial Number,MAC Address,Pemegang,Kondisi,Tahun Perolehan,Prosesor,RAM,Penyimpanan (HDD / SSD),Keterangan Teknis\n';
+    let csv = 'Kode Aset,Jenis Perangkat,Merek & Tipe,Lokasi / Kebun,Serial Number,MAC Address,Pemegang,Kondisi,Tahun Perolehan,Prosesor,RAM,Penyimpanan (HDD / SSD),Keterangan Teknis\n';
     State.hardware.forEach(h => {
       csv += [
-        h.kode, this.getHardwareCategory(h), h.merek, h.sn, h.mac || '-',
-        h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
+        h.kode, this.getHardwareCategory(h), h.merek, this.normalizeLocationName(h.lokasi) || '-',
+        h.sn, h.mac || '-', h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
         h.prosesor, h.ram, h.penyimpanan, h.keterangan_teknis
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
     this.downloadCSV('Inventaris_Hardware_Agrinas.csv', csv);
+  },
+
+  exportHardwareExcel() {
+    if (typeof window.XLSX === 'undefined') {
+      this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
+      return;
+    }
+
+    const rows = State.hardware.map((h, idx) => ({
+      No: idx + 1,
+      'Kode Aset': h.kode || '-',
+      'Jenis Barang': this.getHardwareCategory(h) || '-',
+      'Merek & Tipe': h.merek || '-',
+      'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '-',
+      'Tahun Perolehan': h.tahun || h.tahun_perolehan || '-',
+      Kondisi: h.status || '-',
+      'Serial Number': h.sn || '-',
+      'MAC Address': h.mac || '-',
+      Pemegang: h.pemegang || '-',
+      Prosesor: h.prosesor || '-',
+      RAM: h.ram || '-',
+      'Penyimpanan (HDD / SSD)': h.penyimpanan || '-',
+      'Keterangan Teknis': h.keterangan_teknis || '-'
+    }));
+
+    const wb = window.XLSX.utils.book_new();
+    const ws = window.XLSX.utils.json_to_sheet(
+      rows.length ? rows : [{ Keterangan: 'Belum ada data Master Barang pada unit ini.' }]
+    );
+    ws['!cols'] = [
+      { wch: 5 }, { wch: 16 }, { wch: 16 }, { wch: 24 }, { wch: 18 },
+      { wch: 15 }, { wch: 16 }, { wch: 20 }, { wch: 18 }, { wch: 22 },
+      { wch: 18 }, { wch: 12 }, { wch: 20 }, { wch: 28 }
+    ];
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Master Barang');
+
+    const activeUnit = State.selectedUserUnit || State.itSelectedUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : '');
+    const unitSlug = activeUnit ? `_${activeUnit.replace(/\s+/g, '_')}` : '';
+    const dateStr = this.getTodayDate();
+    window.XLSX.writeFile(wb, `Master_Barang_Agrinas${unitSlug}_${dateStr}.xlsx`);
+    this.showToast('Data Master Barang (.xlsx) berhasil diunduh.');
   },
 
   exportNetworkCSV() {
@@ -3581,18 +3921,94 @@ const App = {
     this.downloadCSV('Data_Kehadiran_Agrinas.csv', csv);
   },
 
+  exportAuditExcel() {
+    if (typeof window.XLSX === 'undefined') {
+      this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
+      return;
+    }
+
+    const assetRows = [];
+    State.hardware.forEach((h, idx) => {
+      assetRows.push({
+        No: idx + 1,
+        'Kode Aset': h.kode || '-',
+        Kelompok: 'Master Barang',
+        'Nama Perangkat': `${this.getHardwareCategory(h)} - ${h.merek || ''}`.trim(),
+        'Serial Number': h.sn || '-',
+        'IP Address': h.ip || '-',
+        'MAC Address': h.mac || '-',
+        'Penanggung Jawab / Lokasi': h.pemegang || this.getHardwareLocation(h) || '-',
+        'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '-',
+        Kondisi: h.status || '-'
+      });
+    });
+    const hwLen = assetRows.length;
+    State.network.forEach((n, idx) => {
+      assetRows.push({
+        No: hwLen + idx + 1,
+        'Kode Aset': n.kode || '-',
+        Kelompok: 'Network & Server',
+        'Nama Perangkat': `${n.kategori || ''} - ${n.nama || ''}`.trim(),
+        'Serial Number': '-',
+        'IP Address': n.ip || '-',
+        'MAC Address': n.mac || '-',
+        'Penanggung Jawab / Lokasi': n.lokasi || '-',
+        'Lokasi / Kebun': this.normalizeLocationName(n.lokasi) || '-',
+        Kondisi: n.status || '-'
+      });
+    });
+
+    const employeeRows = State.karyawan.map((k, idx) => ({
+      No: idx + 1,
+      'NIK / NIP': k.nik || '-',
+      'Nama Karyawan': k.nama || '-',
+      Jabatan: k.jabatan || '-',
+      'Departemen / Bagian': this.getKaryawanDepartemen(k),
+      'Status Karyawan': this.getKaryawanStatus(k.status_karyawan),
+      'Masa Jabatan': this.getKaryawanTenureExportValue(k),
+      'Lokasi Kerja': this.normalizeLocationName(k.lokasi) || '-',
+      'Status Inventaris IT': k.statusInventaris || '-',
+      'Penjelasan Inventaris IT': k.keteranganInventaris || '-'
+    }));
+
+    const wb = window.XLSX.utils.book_new();
+    const wsAssets = window.XLSX.utils.json_to_sheet(
+      assetRows.length ? assetRows : [{ Keterangan: 'Belum ada data aset IT pada unit ini.' }]
+    );
+    wsAssets['!cols'] = [
+      { wch: 5 }, { wch: 16 }, { wch: 16 }, { wch: 28 }, { wch: 20 },
+      { wch: 15 }, { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 18 }
+    ];
+    window.XLSX.utils.book_append_sheet(wb, wsAssets, 'Rekap Aset IT');
+
+    const wsEmp = window.XLSX.utils.json_to_sheet(
+      employeeRows.length ? employeeRows : [{ Keterangan: 'Belum ada data karyawan pada unit ini.' }]
+    );
+    wsEmp['!cols'] = [
+      { wch: 5 }, { wch: 16 }, { wch: 24 }, { wch: 22 }, { wch: 20 },
+      { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 32 }
+    ];
+    window.XLSX.utils.book_append_sheet(wb, wsEmp, 'Data Karyawan');
+
+    const activeUnit = State.selectedUserUnit || State.itSelectedUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : '');
+    const unitSlug = activeUnit ? `_${activeUnit.replace(/\s+/g, '_')}` : '';
+    const dateStr = this.getTodayDate();
+    window.XLSX.writeFile(wb, `Laporan_Audit_Aset_IT_Agrinas${unitSlug}_${dateStr}.xlsx`);
+    this.showToast('Laporan Excel (.xlsx) berhasil diunduh.');
+  },
+
   exportAuditCSV() {
-    let csv = 'Kode Aset,Kategori,Nama Perangkat,Serial Number,IP Address,MAC Address,Penanggung Jawab / Lokasi,Status\n';
+    let csv = 'Kode Aset,Kategori,Nama Perangkat,Serial Number,IP Address,MAC Address,Penanggung Jawab / Lokasi,Lokasi / Kebun,Status\n';
     State.hardware.forEach(h => {
       csv += [
         h.kode, 'Master Barang', `${this.getHardwareCategory(h)} - ${h.merek}`,
-        h.sn, '-', h.mac || '-', h.pemegang, h.status
+        h.sn, h.ip || '-', h.mac || '-', h.pemegang, this.normalizeLocationName(h.lokasi) || '-', h.status
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
     State.network.forEach(n => {
       csv += [
         n.kode, 'Network & Server', `${n.kategori} - ${n.nama}`,
-        '-', n.ip || '-', n.mac || '-', n.lokasi, n.status
+        '-', n.ip || '-', n.mac || '-', n.lokasi, this.normalizeLocationName(n.lokasi) || '-', n.status
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
     csv += '\n\nData Karyawan & Inventaris IT\n';
@@ -3607,6 +4023,79 @@ const App = {
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
     this.downloadCSV('Laporan_Audit_Aset_IT_Agrinas.csv', csv);
+  },
+
+  // --- UBAH PASSWORD MANDIRI (SEMUA USER LOGIN) ---
+  openChangePasswordModal() {
+    if (!State.user) return;
+    const form = document.getElementById('form-change-password');
+    const status = document.getElementById('change-password-status');
+    if (form) form.reset();
+    if (status) {
+      status.textContent = '';
+      status.classList.remove('error');
+    }
+    this.openModal('modal-change-password');
+  },
+
+  async submitChangePassword(e) {
+    e.preventDefault();
+    if (!State.user || !State.user.email) return;
+
+    const currentPass = document.getElementById('change-password-current').value;
+    const newPass = document.getElementById('change-password-new').value;
+    const confirmPass = document.getElementById('change-password-confirm').value;
+    const status = document.getElementById('change-password-status');
+    const submitBtn = document.getElementById('btn-submit-change-password');
+
+    const setStatus = (msg, isErr = true) => {
+      if (!status) return;
+      status.textContent = msg;
+      status.classList.toggle('error', isErr);
+    };
+    setStatus('', false);
+
+    if (newPass.length < 6) {
+      setStatus('Password baru minimal harus terdiri dari 6 karakter.');
+      return;
+    }
+    if (newPass !== confirmPass) {
+      setStatus('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+    if (newPass === currentPass) {
+      setStatus('Password baru harus berbeda dari password lama.');
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Menyimpan...';
+    }
+    try {
+      const credential = EmailAuthProvider.credential(State.user.email, currentPass);
+      await reauthenticateWithCredential(State.user, credential);
+      await updatePassword(State.user, newPass);
+      this.closeModal('modal-change-password');
+      document.getElementById('form-change-password').reset();
+      this.showToast('Password akun Anda berhasil diperbarui.');
+    } catch (err) {
+      console.error('Gagal ubah password mandiri:', err.code || err);
+      if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+        setStatus('Password lama yang Anda masukkan salah.');
+      } else if (err.code === 'auth/weak-password') {
+        setStatus('Password baru terlalu lemah. Gunakan minimal 6 karakter.');
+      } else if (err.code === 'auth/too-many-requests') {
+        setStatus('Terlalu banyak percobaan gagal. Silakan tunggu beberapa saat lalu coba lagi.');
+      } else {
+        setStatus('Gagal mengubah password: ' + getUserFacingError(err));
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Simpan Password Baru';
+      }
+    }
   },
 
   // --- PENGATURAN (BACKUP, RESTORE & PROFIL FIREBASE) ---
@@ -4257,6 +4746,7 @@ const App = {
     window.addEventListener('click', () => dropdown.classList.remove('show'));
 
     document.getElementById('btn-open-user-info').addEventListener('click', () => this.openModal('modal-user-info'));
+    document.getElementById('btn-open-change-password').addEventListener('click', () => this.openChangePasswordModal());
     document.getElementById('btn-nav-settings').addEventListener('click', () => this.navigateTo('pengaturan'));
     document.getElementById('btn-logout').addEventListener('click', () => this.logout());
 
@@ -4365,6 +4855,13 @@ const App = {
       this.hardwareStatusFilter = e.target.value;
       this.renderHardwareTable();
     });
+    const hwLocSelect = document.getElementById('hardware-location-filter');
+    if (hwLocSelect) {
+      hwLocSelect.addEventListener('change', (e) => {
+        this.hardwareLocationFilter = e.target.value;
+        this.renderHardwareTable();
+      });
+    }
     document.getElementById('inventory-search-input').addEventListener('input', (e) => {
       this.inventorySearchQuery = e.target.value;
       this.updateInventorySearchClearButton();
@@ -4395,6 +4892,21 @@ const App = {
     document.getElementById('hardware-tipe-alokasi').addEventListener('change', (e) => {
       this.updateHardwareAllocationUI(e.target.value);
     });
+    const hwPemegangSelect = document.getElementById('hardware-pemegang');
+    if (hwPemegangSelect) {
+      hwPemegangSelect.addEventListener('change', (e) => {
+        const lokasiSelect = document.getElementById('hardware-lokasi');
+        if (!lokasiSelect || lokasiSelect.value) return;
+        const empList = Raw.karyawan.length ? Raw.karyawan : State.karyawan;
+        const emp = empList.find(k =>
+          String(k.nama || '').trim().toLowerCase() === String(e.target.value || '').trim().toLowerCase()
+        );
+        const empLoc = emp && emp.lokasi ? this.normalizeLocationName(emp.lokasi) : '';
+        if (empLoc && Array.from(lokasiSelect.options).some(opt => opt.value === empLoc)) {
+          lokasiSelect.value = empLoc;
+        }
+      });
+    }
 
     document.querySelectorAll('[data-close]').forEach(btn => {
       btn.addEventListener('click', () => this.closeModal(btn.dataset.close));
@@ -4413,13 +4925,17 @@ const App = {
     });
 
     document.getElementById('modal-select-unit').addEventListener('click', (e) => {
-      const kebunBtn = e.target.closest('[data-unit-category="Kebun"]');
-      if (kebunBtn) {
-        const panel = document.getElementById('it-subunit-panel');
-        if (panel) panel.hidden = false;
+      const catBtn = e.target.closest('[data-unit-category]');
+      if (catBtn) {
+        this.renderITUnitCategoryOptions(catBtn.dataset.unitCategory);
         document.querySelectorAll('#modal-select-unit .unit-option-card').forEach(card => {
-          card.classList.toggle('is-selected', card === kebunBtn);
+          card.classList.toggle('is-selected', card === catBtn);
         });
+        return;
+      }
+      const userUnitBtn = e.target.closest('[data-user-unit]');
+      if (userUnitBtn) {
+        this.applyUserSelectedUnit(userUnitBtn.dataset.userUnit);
         return;
       }
       const directBtn = e.target.closest('[data-unit-direct]');
@@ -4490,8 +5006,9 @@ const App = {
     });
 
     document.getElementById('inventory-location-tabs').addEventListener('click', (e) => {
+      const isSingleLocked = State.assignedKebuns.length === 1;
       const toggle = e.target.closest('[data-location-toggle]');
-      if (toggle && !State.assignedKebun) {
+      if (toggle && !isSingleLocked) {
         e.stopPropagation();
         this.inventoryLocationListOpen = !this.inventoryLocationListOpen;
         this.inventoryAllocationListOpen = false;
@@ -4500,9 +5017,15 @@ const App = {
         return;
       }
       const tab = e.target.closest('[data-location]');
-      if (!tab || State.assignedKebun) return;
-      this.inventoryLocationFilter = this.normalizeLocationName(tab.dataset.location);
+      if (!tab || isSingleLocked) return;
+      const chosen = this.normalizeLocationName(tab.dataset.location);
+      this.inventoryLocationFilter = chosen;
       this.inventoryLocationListOpen = false;
+      if (State.assignedKebuns.length > 1) {
+        State.selectedUserUnit = chosen === 'all' ? '' : chosen;
+        this.updateHeaderUnitIndicator(false);
+        this.applyDataScope();
+      }
       this.renderDataInventarisTable();
     });
 
@@ -4597,6 +5120,7 @@ const App = {
     document.getElementById('form-kebun').addEventListener('submit', (e) => this.saveKebun(e));
     document.getElementById('form-jabatan').addEventListener('submit', (e) => this.saveJabatan(e));
     document.getElementById('form-update-profile').addEventListener('submit', (e) => this.saveProfile(e));
+    document.getElementById('form-change-password').addEventListener('submit', (e) => this.submitChangePassword(e));
     document.getElementById('form-audit-signatures').addEventListener('submit', (e) => this.saveAuditSignatures(e));
     document.getElementById('form-it-support-settings').addEventListener('submit', (e) => this.saveItSupportSettings(e));
     document.getElementById('btn-print-qr').addEventListener('click', () => this.printQrLabel());

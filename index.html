@@ -314,7 +314,7 @@
         </div>
       </div>
       <div class="top-bar-right">
-        <button type="button" class="it-unit-switch-btn" id="btn-switch-unit" data-it-only hidden title="Ganti Unit Operasional">
+        <button type="button" class="it-unit-switch-btn" id="btn-switch-unit" hidden title="Ganti Unit Operasional">
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 22V12"></path>
             <path d="M12 12c0-4 3-7 8-7 0 5-3 8-8 8"></path>
@@ -365,6 +365,9 @@
             </div>
             <button class="dropdown-item" id="btn-open-user-info">
               Info Akun
+            </button>
+            <button class="dropdown-item" id="btn-open-change-password">
+              Ubah Password
             </button>
             <button class="dropdown-item" id="btn-nav-settings" data-it-only>
               Pengaturan Sistem
@@ -520,9 +523,13 @@
                 <option value="Rusak">Rusak</option>
                 <option value="critical">Perlu Servis / Rusak</option>
               </select>
+              <select id="hardware-location-filter" class="asset-status-filter" aria-label="Filter lokasi barang">
+                <option value="all">Semua Lokasi</option>
+              </select>
             </div>
             <div class="hardware-toolbar-actions">
               <button class="btn btn-primary" id="btn-tambah-hardware" data-admin-only>+ Tambah Barang</button>
+              <button class="btn btn-outline" onclick="app.exportHardwareExcel()"> Ekspor Excel (.xlsx)</button>
               <button class="btn btn-outline" onclick="app.exportHardwareCSV()"> Ekspor CSV</button>
             </div>
           </div>
@@ -536,6 +543,7 @@
                 <col class="barang-code-column">
                 <col class="barang-type-column">
                 <col class="barang-model-column">
+                <col class="barang-location-column">
                 <col class="barang-year-column">
                 <col class="barang-condition-column">
                 <col class="barang-actions-column">
@@ -546,6 +554,7 @@
                   <th>Kode Aset</th>
                   <th>Jenis Barang</th>
                   <th>Merek &amp; Tipe</th>
+                  <th>Lokasi / Kebun</th>
                   <th>Tahun Perolehan</th>
                   <th>Kondisi</th>
                   <th class="barang-actions-heading">Aksi</th>
@@ -846,6 +855,7 @@
           <h2>Laporan Audit &amp; Rekapitulasi Aset IT</h2>
           <div class="section-actions">
             <button class="btn btn-primary" onclick="app.printAuditReport()"> Cetak / Simpan PDF</button>
+            <button class="btn btn-outline" onclick="app.exportAuditExcel()"> Ekspor Excel (.xlsx)</button>
             <button class="btn btn-outline" onclick="app.exportAuditCSV()"> Ekspor Seluruh Aset (CSV)</button>
           </div>
         </div>
@@ -976,17 +986,17 @@
           </div>
 
           <div class="settings-card" id="kebun-user-card" data-admin-only data-it-only>
-            <h3>Akun User Kebun</h3>
-            <p class="settings-desc">User Kebun hanya melihat data kebun / lokasi yang ditetapkan. Akun login tetap harus dibuat di Firebase Authentication, lalu daftarkan emailnya di sini. Pilihan kebun mengikuti Master Kebun, jadi kebun baru otomatis tersedia.</p>
+            <h3>Akun User Kebun / Wilayah (Lihat Saja)</h3>
+            <p class="settings-desc">User Kebun / Wilayah hanya dapat melihat data pada satu atau beberapa lokasi yang dicentang. Akun login tetap dibuat di Firebase Authentication, lalu daftarkan email dan pilih lokasinya di sini.</p>
             <ul id="kebun-user-list" class="admin-email-list" aria-label="Daftar akun User Kebun"></ul>
             <form id="form-kebun-user">
               <div class="form-group" style="margin-bottom: 12px;">
-                <label for="kebun-user-email">Email User Kebun</label>
-                <input type="email" id="kebun-user-email" required placeholder="contoh: ledo1@agrinas.co.id" autocomplete="off">
+                <label for="kebun-user-email">Email User Kebun / Wilayah</label>
+                <input type="email" id="kebun-user-email" required placeholder="contoh: wilayah@agrinas.co.id" autocomplete="off">
               </div>
               <div class="form-group" style="margin-bottom: 12px;">
-                <label for="kebun-user-kebun">Kebun / Lokasi</label>
-                <select id="kebun-user-kebun" required></select>
+                <label>Pilih Lokasi / Unit (bisa lebih dari satu)</label>
+                <div id="kebun-user-kebun-list" class="kebun-checkbox-grid" role="group" aria-label="Pilih lokasi untuk User Kebun"></div>
               </div>
               <button type="submit" class="btn btn-primary">Simpan Akun User Kebun</button>
               <p id="kebun-user-status" class="admin-access-status" role="status" aria-live="polite"></p>
@@ -1287,9 +1297,9 @@
               <label for="hardware-pemegang">Pemegang Perangkat (PIC) <span style="color:var(--danger)">*</span></label>
               <select id="hardware-pemegang" required></select>
             </div>
-            <div class="form-group" id="hardware-lokasi-group" hidden>
+            <div class="form-group" id="hardware-lokasi-group">
               <label for="hardware-lokasi">Lokasi / Kebun <span style="color:var(--danger)">*</span></label>
-              <select id="hardware-lokasi" disabled></select>
+              <select id="hardware-lokasi" required></select>
             </div>
             <div class="form-group">
               <label for="hardware-status">Kondisi / Status <span style="color:var(--danger)">*</span></label>
@@ -1493,32 +1503,45 @@
       </div>
       <div class="modal-body">
         <div class="unit-primary-grid" id="it-unit-primary-options">
-          <button type="button" class="unit-option-card" data-unit-category="Kebun">
-            <span class="unit-option-badge">Sub-Unit</span>
-            <strong>Kebun</strong>
-            <small>Pilih Ledo 1, Ledo 2, atau Ledo 3</small>
-          </button>
-          <button type="button" class="unit-option-card" data-unit-direct="PKS">
-            <span class="unit-option-badge">Langsung</span>
-            <strong>PKS</strong>
-            <small>Tampilkan data unit PKS saja</small>
-          </button>
           <button type="button" class="unit-option-card" data-unit-direct="all">
             <span class="unit-option-badge">Global</span>
             <strong>Semua Unit</strong>
             <small>Tampilkan seluruh unit &amp; kantor</small>
           </button>
+          <button type="button" class="unit-option-card" data-unit-category="Kantor">
+            <span class="unit-option-badge">Kantor</span>
+            <strong>Kantor</strong>
+            <small>KBL, HO, CRO</small>
+          </button>
+          <button type="button" class="unit-option-card" data-unit-category="Kebun">
+            <span class="unit-option-badge">Sub-Unit</span>
+            <strong>Kebun</strong>
+            <small>Pilih unit kebun operasional</small>
+          </button>
+          <button type="button" class="unit-option-card" data-unit-category="PKS">
+            <span class="unit-option-badge">Pabrik</span>
+            <strong>PKS</strong>
+            <small>PKS Wirata, Darmek, CP 1, Ledo</small>
+          </button>
+          <button type="button" class="unit-option-card" data-unit-category="Fasilitas">
+            <span class="unit-option-badge">Fasilitas</span>
+            <strong>Fasilitas</strong>
+            <small>Dermaga &amp; Gudang</small>
+          </button>
         </div>
 
         <div class="unit-subunit-panel" id="it-subunit-panel" hidden>
           <div class="unit-subunit-header">
-            <span>Pilih Sub-Unit Kebun:</span>
+            <span id="it-subunit-title">Pilih Unit:</span>
           </div>
-          <div class="unit-subunit-grid" id="it-subunit-options">
-            <button type="button" class="unit-subunit-btn" data-unit-direct="Ledo 1">Ledo 1</button>
-            <button type="button" class="unit-subunit-btn" data-unit-direct="Ledo 2">Ledo 2</button>
-            <button type="button" class="unit-subunit-btn" data-unit-direct="Ledo 3">Ledo 3</button>
+          <div class="unit-subunit-grid" id="it-subunit-options"></div>
+        </div>
+
+        <div class="unit-subunit-panel" id="user-multiunit-panel" hidden>
+          <div class="unit-subunit-header">
+            <span>Pilih Unit Wilayah Anda:</span>
           </div>
+          <div class="unit-subunit-grid" id="user-multiunit-options"></div>
         </div>
       </div>
     </div>
@@ -1546,6 +1569,7 @@
                 <option value="Kebun">Kebun</option>
                 <option value="PKS">PKS</option>
                 <option value="Kantor">Kantor</option>
+                <option value="Fasilitas">Fasilitas</option>
               </select>
             </div>
             <div class="form-group col-span-2">
@@ -1802,8 +1826,42 @@
     </div>
   </div>
 
+  <!-- MODAL: UBAH PASSWORD MANDIRI -->
+  <div id="modal-change-password" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>Ubah Password Akun</h3>
+        <button type="button" class="modal-close" data-close="modal-change-password" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-change-password">
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-group col-span-2">
+              <label for="change-password-current">Password Lama <span style="color:var(--danger)">*</span></label>
+              <input type="password" id="change-password-current" required placeholder="Masukkan password saat ini" autocomplete="current-password">
+            </div>
+            <div class="form-group col-span-2">
+              <label for="change-password-new">Password Baru (min. 6 karakter) <span style="color:var(--danger)">*</span></label>
+              <input type="password" id="change-password-new" required minlength="6" placeholder="Masukkan password baru" autocomplete="new-password">
+            </div>
+            <div class="form-group col-span-2">
+              <label for="change-password-confirm">Konfirmasi Password Baru <span style="color:var(--danger)">*</span></label>
+              <input type="password" id="change-password-confirm" required minlength="6" placeholder="Ketik ulang password baru" autocomplete="new-password">
+            </div>
+          </div>
+          <p id="change-password-status" class="admin-access-status" role="alert" aria-live="polite" style="margin-top: 10px;"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-change-password">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-change-password">Simpan Password Baru</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- SCRIPT LOGIKA APLIKASI (ES MODULE UNTUK FIREBASE SDK) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
