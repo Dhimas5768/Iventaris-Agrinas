@@ -181,6 +181,8 @@ const State = {
   selectedUserUnit: '',
   itSelectedUnit: '',
   activeRole: '',
+  userPhotoData: '',
+  userAvatarInitial: 'A',
   itSupportPhone: DEFAULT_IT_SUPPORT_PHONE,
   karyawan: [],
   hardware: [],
@@ -229,6 +231,7 @@ const App = {
   dateRefreshTimer: null,
   assetDeepLinkHandled: false,
   publicQrData: null,
+  pendingAvatarData: '',
 
   init() {
     this.updateHeaderDate();
@@ -256,6 +259,7 @@ const App = {
         loginOverlay.style.display = 'none';
         document.getElementById('login-alert').style.display = 'none';
         this.updateProfileUI(user);
+        this.loadUserProfilePhoto(user);
         this.navigateTo(State.assignedKebun ? KEBUN_USER_HOME_VIEW : 'dashboard');
         await this.seedIfEmpty();
         this.startRealtimeListeners();
@@ -352,8 +356,8 @@ const App = {
           ? formattedEmailName.charAt(0).toUpperCase()
           : displayName.charAt(0).toUpperCase());
 
-    document.getElementById('header-user-avatar').textContent = initial;
-    document.getElementById('info-modal-avatar').textContent = initial;
+    State.userAvatarInitial = initial;
+    this.applyAvatarToElements(State.userPhotoData, initial);
     document.getElementById('header-user-name').textContent = displayName;
 
     document.getElementById('dropdown-user-name').textContent = displayName;
@@ -1422,6 +1426,9 @@ const App = {
       State.selectedUserUnit = '';
       State.itSelectedUnit = '';
       State.activeRole = '';
+      State.userPhotoData = '';
+      State.userAvatarInitial = 'A';
+      this.pendingAvatarData = '';
       State.itEmails = [...DEFAULT_IT_EMAILS];
       State.adminEmails = [...DEFAULT_IT_EMAILS];
       State.editEmails = [...DEFAULT_EDIT_EMAILS];
@@ -4110,6 +4117,210 @@ const App = {
     }
   },
 
+  // --- UBAH FOTO PROFIL (KOMPRESI CANVAS 200x200 & SIMPAN KE FIRESTORE) ---
+  renderAvatarElement(el, photoData, initial = 'A') {
+    if (!el) return;
+    const isValidPhoto = typeof photoData === 'string' && photoData.startsWith('data:image/');
+    el.textContent = '';
+    if (isValidPhoto) {
+      const img = document.createElement('img');
+      img.src = photoData;
+      img.alt = 'Foto Profil';
+      el.appendChild(img);
+    } else {
+      el.textContent = initial || 'A';
+    }
+  },
+
+  applyAvatarToElements(photoData, initial = State.userAvatarInitial || 'A') {
+    this.renderAvatarElement(document.getElementById('header-user-avatar'), photoData, initial);
+    this.renderAvatarElement(document.getElementById('info-modal-avatar'), photoData, initial);
+  },
+
+  async loadUserProfilePhoto(user = State.user) {
+    if (!user || !user.email) return;
+    const emailKey = user.email.trim().toLowerCase();
+    try {
+      const snap = await getDoc(doc(db, 'user_profiles', emailKey));
+      if (!State.user || State.user.email.trim().toLowerCase() !== emailKey) return;
+      const photoData = snap.exists() && typeof snap.data().photoData === 'string'
+        ? snap.data().photoData
+        : '';
+      State.userPhotoData = photoData;
+      this.applyAvatarToElements(photoData, State.userAvatarInitial);
+    } catch (err) {
+      console.warn('Gagal memuat foto profil:', err.code || err);
+    }
+  },
+
+  compressAvatarImage(file) {
+    return new Promise((resolve, reject) => {
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+      if (!file || !allowedTypes.includes(file.type)) {
+        reject(new Error('Format gambar harus JPG, PNG, atau WebP.'));
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        reject(new Error('Ukuran file gambar terlalu besar (maksimal 10 MB).'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('File yang dipilih bukan gambar yang valid.'));
+        img.onload = () => {
+          const targetSize = 200;
+          const side = Math.min(img.width, img.height);
+          const sx = Math.floor((img.width - side) / 2);
+          const sy = Math.floor((img.height - side) / 2);
+          const canvas = document.createElement('canvas');
+          canvas.width = targetSize;
+          canvas.height = targetSize;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetSize, targetSize);
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  },
+
+  openChangeAvatarModal() {
+    if (!State.user || !State.user.email) return;
+    this.pendingAvatarData = '';
+    const fileInput = document.getElementById('avatar-file-input');
+    const status = document.getElementById('change-avatar-status');
+    const removeBtn = document.getElementById('btn-remove-avatar');
+    if (fileInput) fileInput.value = '';
+    if (status) {
+      status.textContent = '';
+      status.classList.remove('error');
+    }
+    if (removeBtn) removeBtn.disabled = !State.userPhotoData;
+    this.renderAvatarElement(
+      document.getElementById('avatar-preview-circle'),
+      State.userPhotoData,
+      State.userAvatarInitial
+    );
+    this.openModal('modal-change-avatar');
+  },
+
+  async handleAvatarFileChange(e) {
+    const file = e.target.files && e.target.files[0];
+    const status = document.getElementById('change-avatar-status');
+    const setStatus = (msg, isErr = false) => {
+      if (!status) return;
+      status.textContent = msg;
+      status.classList.toggle('error', isErr);
+    };
+    if (!file) {
+      this.pendingAvatarData = '';
+      this.renderAvatarElement(
+        document.getElementById('avatar-preview-circle'),
+        State.userPhotoData,
+        State.userAvatarInitial
+      );
+      setStatus('');
+      return;
+    }
+    try {
+      const compressed = await this.compressAvatarImage(file);
+      this.pendingAvatarData = compressed;
+      this.renderAvatarElement(
+        document.getElementById('avatar-preview-circle'),
+        compressed,
+        State.userAvatarInitial
+      );
+      setStatus('Pratinjau foto siap disimpan.');
+    } catch (err) {
+      this.pendingAvatarData = '';
+      e.target.value = '';
+      setStatus(err.message || 'Gagal memproses gambar.', true);
+    }
+  },
+
+  async saveUserAvatar(e) {
+    e.preventDefault();
+    if (!State.user || !State.user.email) return;
+    const status = document.getElementById('change-avatar-status');
+    const saveBtn = document.getElementById('btn-save-avatar');
+    const setStatus = (msg, isErr = true) => {
+      if (!status) return;
+      status.textContent = msg;
+      status.classList.toggle('error', isErr);
+    };
+    if (!this.pendingAvatarData) {
+      setStatus('Pilih foto terlebih dahulu sebelum menyimpan.');
+      return;
+    }
+    const emailKey = State.user.email.trim().toLowerCase();
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Menyimpan...';
+    }
+    try {
+      await setDoc(doc(db, 'user_profiles', emailKey), {
+        photoData: this.pendingAvatarData,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      State.userPhotoData = this.pendingAvatarData;
+      this.pendingAvatarData = '';
+      this.applyAvatarToElements(State.userPhotoData, State.userAvatarInitial);
+      this.closeModal('modal-change-avatar');
+      this.showToast('Foto profil berhasil diperbarui.');
+    } catch (err) {
+      console.error('Gagal menyimpan foto profil:', err);
+      setStatus('Gagal menyimpan foto profil: ' + getUserFacingError(err));
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Simpan Foto';
+      }
+    }
+  },
+
+  async removeUserAvatar() {
+    if (!State.user || !State.user.email) return;
+    const status = document.getElementById('change-avatar-status');
+    const removeBtn = document.getElementById('btn-remove-avatar');
+    const emailKey = State.user.email.trim().toLowerCase();
+    if (removeBtn) {
+      removeBtn.disabled = true;
+      removeBtn.textContent = 'Menghapus...';
+    }
+    try {
+      await setDoc(doc(db, 'user_profiles', emailKey), {
+        photoData: '',
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      State.userPhotoData = '';
+      this.pendingAvatarData = '';
+      this.applyAvatarToElements('', State.userAvatarInitial);
+      this.renderAvatarElement(
+        document.getElementById('avatar-preview-circle'),
+        '',
+        State.userAvatarInitial
+      );
+      this.closeModal('modal-change-avatar');
+      this.showToast('Foto profil dihapus dan dikembalikan ke inisial.');
+    } catch (err) {
+      console.error('Gagal menghapus foto profil:', err);
+      if (status) {
+        status.textContent = 'Gagal menghapus foto profil: ' + getUserFacingError(err);
+        status.classList.add('error');
+      }
+    } finally {
+      if (removeBtn) {
+        removeBtn.disabled = !State.userPhotoData;
+        removeBtn.textContent = 'Hapus Foto';
+      }
+    }
+  },
+
   // --- PENGATURAN (BACKUP, RESTORE & PROFIL FIREBASE) ---
   async saveProfile(e) {
     e.preventDefault();
@@ -4758,6 +4969,7 @@ const App = {
     window.addEventListener('click', () => dropdown.classList.remove('show'));
 
     document.getElementById('btn-open-user-info').addEventListener('click', () => this.openModal('modal-user-info'));
+    document.getElementById('btn-open-change-avatar').addEventListener('click', () => this.openChangeAvatarModal());
     document.getElementById('btn-open-change-password').addEventListener('click', () => this.openChangePasswordModal());
     document.getElementById('btn-nav-settings').addEventListener('click', () => this.navigateTo('pengaturan'));
     document.getElementById('btn-logout').addEventListener('click', () => this.logout());
@@ -5133,6 +5345,9 @@ const App = {
     document.getElementById('form-jabatan').addEventListener('submit', (e) => this.saveJabatan(e));
     document.getElementById('form-update-profile').addEventListener('submit', (e) => this.saveProfile(e));
     document.getElementById('form-change-password').addEventListener('submit', (e) => this.submitChangePassword(e));
+    document.getElementById('avatar-file-input').addEventListener('change', (e) => this.handleAvatarFileChange(e));
+    document.getElementById('form-change-avatar').addEventListener('submit', (e) => this.saveUserAvatar(e));
+    document.getElementById('btn-remove-avatar').addEventListener('click', () => this.removeUserAvatar());
     document.getElementById('form-audit-signatures').addEventListener('submit', (e) => this.saveAuditSignatures(e));
     document.getElementById('form-it-support-settings').addEventListener('submit', (e) => this.saveItSupportSettings(e));
     document.getElementById('btn-print-qr').addEventListener('click', () => this.printQrLabel());

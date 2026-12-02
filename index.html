@@ -366,6 +366,9 @@
             <button class="dropdown-item" id="btn-open-user-info">
               Info Akun
             </button>
+            <button class="dropdown-item" id="btn-open-change-avatar">
+              Ubah Foto Profil
+            </button>
             <button class="dropdown-item" id="btn-open-change-password">
               Ubah Password
             </button>
@@ -1854,6 +1857,36 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="modal-change-password">Batal</button>
           <button type="submit" class="btn btn-primary" id="btn-submit-change-password">Simpan Password Baru</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: UBAH FOTO PROFIL -->
+  <div id="modal-change-avatar" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>Ubah Foto Profil</h3>
+        <button type="button" class="modal-close" data-close="modal-change-avatar" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-change-avatar">
+        <div class="modal-body">
+          <div class="avatar-upload-body">
+            <div class="avatar-preview-circle" id="avatar-preview-circle" aria-label="Pratinjau foto profil">A</div>
+            <div class="form-group" style="width: 100%;">
+              <label for="avatar-file-input">Pilih Foto (JPG, PNG, atau WebP)</label>
+              <input type="file" id="avatar-file-input" accept="image/jpeg,image/png,image/webp">
+              <small class="avatar-upload-hint">Foto otomatis dipotong persegi di tengah dan dikompresi ke 200&times;200 px.</small>
+            </div>
+          </div>
+          <p id="change-avatar-status" class="admin-access-status" role="status" aria-live="polite" style="margin-top: 10px;"></p>
+        </div>
+        <div class="modal-footer avatar-modal-footer">
+          <button type="button" class="btn btn-outline btn-danger-outline" id="btn-remove-avatar">Hapus Foto</button>
+          <div class="avatar-modal-footer-right">
+            <button type="button" class="btn btn-outline" data-close="modal-change-avatar">Batal</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-avatar">Simpan Foto</button>
+          </div>
         </div>
       </form>
     </div>
