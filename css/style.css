@@ -610,6 +610,81 @@ body.role-user-kebun #inventory-location-label,
   display: none !important;
 }
 
+.unit-primary-grid[hidden] {
+  display: none !important;
+}
+
+/* Multi-select checkbox lokasi untuk Akun User Kebun / Wilayah */
+.kebun-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-body);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.kebun-checkbox-group-title {
+  grid-column: 1 / -1;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  padding-top: 6px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.kebun-checkbox-group-title:first-child {
+  padding-top: 0;
+}
+
+.kebun-checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-dark);
+  cursor: pointer;
+  user-select: none;
+}
+
+.kebun-checkbox-item input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.kebun-user-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kebun-unit-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kebun-unit-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--surface-soft);
+  color: var(--primary);
+  border: 1px solid var(--border);
+}
+
 .unit-subunit-header {
   font-size: 0.8rem;
   font-weight: 700;
@@ -1182,13 +1257,14 @@ table {
   table-layout: fixed;
 }
 
-.table-master-barang .barang-expand-column { width: 7%; }
-.table-master-barang .barang-code-column { width: 17%; }
-.table-master-barang .barang-type-column { width: 14%; }
-.table-master-barang .barang-model-column { width: 24%; }
-.table-master-barang .barang-year-column { width: 10%; }
-.table-master-barang .barang-condition-column { width: 14%; }
-.table-master-barang .barang-actions-column { width: 14%; }
+.table-master-barang .barang-expand-column { width: 5%; }
+.table-master-barang .barang-code-column { width: 15%; }
+.table-master-barang .barang-type-column { width: 12%; }
+.table-master-barang .barang-model-column { width: 20%; }
+.table-master-barang .barang-location-column { width: 14%; }
+.table-master-barang .barang-year-column { width: 9%; }
+.table-master-barang .barang-condition-column { width: 12%; }
+.table-master-barang .barang-actions-column { width: 13%; }
 
 #view-hardware .table-master-barang thead th,
 #view-inventaris .table-data-inventaris thead th {
@@ -4682,13 +4758,14 @@ body.navigation-progress::before {
     font-size: 0.68rem;
   }
 
-  .table-master-barang .barang-expand-column { width: 8%; }
-  .table-master-barang .barang-code-column { width: 17%; }
-  .table-master-barang .barang-type-column { width: 13%; }
-  .table-master-barang .barang-model-column { width: 23%; }
-  .table-master-barang .barang-year-column { width: 10%; }
-  .table-master-barang .barang-condition-column { width: 14%; }
-  .table-master-barang .barang-actions-column { width: 15%; }
+  .table-master-barang .barang-expand-column { width: 6%; }
+  .table-master-barang .barang-code-column { width: 15%; }
+  .table-master-barang .barang-type-column { width: 11%; }
+  .table-master-barang .barang-model-column { width: 19%; }
+  .table-master-barang .barang-location-column { width: 14%; }
+  .table-master-barang .barang-year-column { width: 9%; }
+  .table-master-barang .barang-condition-column { width: 13%; }
+  .table-master-barang .barang-actions-column { width: 13%; }
 
   .table-data-inventaris .inventory-code-column { width: 14%; }
   .table-data-inventaris .inventory-holder-column { width: 19%; }
