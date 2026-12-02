@@ -1872,11 +1872,12 @@
       <form id="form-change-avatar">
         <div class="modal-body">
           <div class="avatar-upload-body">
-            <div class="avatar-preview-circle" id="avatar-preview-circle" aria-label="Pratinjau foto profil">A</div>
+            <div class="avatar-preview-circle" id="avatar-preview-circle" role="button" tabindex="0" title="Klik untuk lihat foto" aria-label="Pratinjau foto profil">A</div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-view-full-avatar" hidden>Lihat Foto</button>
             <div class="form-group" style="width: 100%;">
               <label for="avatar-file-input">Pilih Foto (JPG, PNG, atau WebP)</label>
               <input type="file" id="avatar-file-input" accept="image/jpeg,image/png,image/webp">
-              <small class="avatar-upload-hint">Foto otomatis dipotong persegi di tengah dan dikompresi ke 200&times;200 px.</small>
+              <small class="avatar-upload-hint">Foto otomatis dipotong persegi di tengah dan dikompresi ke 400&times;400 px. Klik foto untuk memperbesar.</small>
             </div>
           </div>
           <p id="change-avatar-status" class="admin-access-status" role="status" aria-live="polite" style="margin-top: 10px;"></p>
@@ -1889,6 +1890,15 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: LIHAT FOTO PROFIL PENUH (LIGHTBOX) -->
+  <div id="modal-avatar-lightbox" class="modal-overlay avatar-lightbox-overlay">
+    <div class="avatar-lightbox-content">
+      <button type="button" class="avatar-lightbox-close" data-close="modal-avatar-lightbox" aria-label="Tutup">&times;</button>
+      <img id="avatar-lightbox-img" src="" alt="Foto Profil Penuh">
+      <p id="avatar-lightbox-caption" class="avatar-lightbox-caption"></p>
     </div>
   </div>
 
