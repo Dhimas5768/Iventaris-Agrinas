@@ -65,7 +65,12 @@ const USER_PROFILE_BY_EMAIL = {
   'admin@agrinas.co.id': { name: 'Admin Agrinas', role: 'Admin Agrinas', initial: 'A' },
   'manajer@agrinas.co.id': { name: 'Manajer IT', role: 'Manajer IT', initial: 'M' },
   'pimpinan@agrinas.co.id': { name: 'Pimpinan', role: 'Pimpinan', initial: 'P' },
-  'hrd@agrinas.co.id': { name: 'HRD', role: 'HRD', initial: 'H' }
+  'hrd@agrinas.co.id': { name: 'HRD', role: 'HRD', initial: 'H' },
+  'kaunen@agrinas.co.id': { name: 'User Kaunen', role: 'User Kebun', initial: 'K' },
+  'agung@agrinas.co.id': { name: 'Agung Setiawan', role: 'User Kebun', initial: 'A' },
+  'deri@agrinas.co.id': { name: 'Deri Saputra', role: 'User Kebun', initial: 'D' },
+  'faisal@agrinas.co.id': { name: 'Rifaldi Faisal', role: 'User Kebun', initial: 'R' },
+  'pks@agrinas.co.id': { name: 'User PKS', role: 'User Kebun', initial: 'P' }
 };
 const ROLE_USER_KEBUN = 'user_kebun';
 const USER_KEBUN_LABEL = 'User Kebun';
@@ -89,7 +94,11 @@ const DEFAULT_KEBUN_USERS = {
   'ledo2@agrinas.co.id': ['Ledo 2'],
   'ledo3@agrinas.co.id': ['Ledo 3'],
   'ledo4@agrinas.co.id': ['Ledo 4'],
-  'pks@agrinas.co.id': ['PKS', 'PKS Wirata', 'PKS Darmek', 'PKS CP 1', 'PKS Ledo']
+  'pks@agrinas.co.id': ['PKS', 'PKS Wirata', 'PKS Darmek', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo'],
+  'kaunen@agrinas.co.id': ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmek', 'PKS Darmek', 'Dermaga Kartiasa'],
+  'agung@agrinas.co.id': ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport'],
+  'deri@agrinas.co.id': ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2'],
+  'faisal@agrinas.co.id': ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
 };
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
 const IT_ONLY_VIEWS = ['jabatan', 'pengaturan'];
@@ -114,6 +123,7 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'KBL', nama_kebun: 'KBL', kategori: 'Kantor' },
   { kode_kebun: 'HO', nama_kebun: 'HO', kategori: 'Kantor' },
   { kode_kebun: 'CRO', nama_kebun: 'CRO', kategori: 'Kantor' },
+  { kode_kebun: 'AST', nama_kebun: 'Aset', kategori: 'Kantor' },
   // Kebun
   { kode_kebun: 'WR1', nama_kebun: 'Wirata 1', kategori: 'Kebun' },
   { kode_kebun: 'WR2', nama_kebun: 'Wirata 2', kategori: 'Kebun' },
@@ -131,10 +141,12 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'LD2', nama_kebun: 'Ledo 2', kategori: 'Kebun' },
   { kode_kebun: 'LD3', nama_kebun: 'Ledo 3', kategori: 'Kebun' },
   { kode_kebun: 'LD4', nama_kebun: 'Ledo 4', kategori: 'Kebun' },
+  { kode_kebun: 'BJI', nama_kebun: 'BJI', kategori: 'Kebun' },
   // PKS
   { kode_kebun: 'PKS-WR', nama_kebun: 'PKS Wirata', kategori: 'PKS' },
   { kode_kebun: 'PKS-DMK', nama_kebun: 'PKS Darmek', kategori: 'PKS' },
   { kode_kebun: 'PKS-CP1', nama_kebun: 'PKS CP 1', kategori: 'PKS' },
+  { kode_kebun: 'PKS-CP2', nama_kebun: 'PKS CP 2', kategori: 'PKS' },
   { kode_kebun: 'PKS-LD', nama_kebun: 'PKS Ledo', kategori: 'PKS' },
   // Fasilitas
   { kode_kebun: 'DMG-KT', nama_kebun: 'Dermaga Kartiasa', kategori: 'Fasilitas' },
