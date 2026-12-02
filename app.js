@@ -4121,6 +4121,7 @@ const App = {
   renderAvatarElement(el, photoData, initial = 'A') {
     if (!el) return;
     const isValidPhoto = typeof photoData === 'string' && photoData.startsWith('data:image/');
+    el.classList.toggle('has-photo', isValidPhoto);
     el.textContent = '';
     if (isValidPhoto) {
       const img = document.createElement('img');
@@ -4130,6 +4131,17 @@ const App = {
     } else {
       el.textContent = initial || 'A';
     }
+  },
+
+  openAvatarLightbox(photoOverride = '') {
+    const src = photoOverride || this.pendingAvatarData || State.userPhotoData;
+    if (typeof src !== 'string' || !src.startsWith('data:image/')) return;
+    const img = document.getElementById('avatar-lightbox-img');
+    const caption = document.getElementById('avatar-lightbox-caption');
+    const nameEl = document.getElementById('header-user-name');
+    if (img) img.src = src;
+    if (caption) caption.textContent = nameEl ? nameEl.textContent : 'Foto Profil';
+    this.openModal('modal-avatar-lightbox');
   },
 
   applyAvatarToElements(photoData, initial = State.userAvatarInitial || 'A') {
@@ -4170,7 +4182,7 @@ const App = {
         const img = new Image();
         img.onerror = () => reject(new Error('File yang dipilih bukan gambar yang valid.'));
         img.onload = () => {
-          const targetSize = 200;
+          const targetSize = 400;
           const side = Math.min(img.width, img.height);
           const sx = Math.floor((img.width - side) / 2);
           const sy = Math.floor((img.height - side) / 2);
@@ -4181,7 +4193,7 @@ const App = {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, targetSize, targetSize);
           ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
-          resolve(canvas.toDataURL('image/jpeg', 0.8));
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
         };
         img.src = reader.result;
       };
@@ -4195,12 +4207,14 @@ const App = {
     const fileInput = document.getElementById('avatar-file-input');
     const status = document.getElementById('change-avatar-status');
     const removeBtn = document.getElementById('btn-remove-avatar');
+    const viewFullBtn = document.getElementById('btn-view-full-avatar');
     if (fileInput) fileInput.value = '';
     if (status) {
       status.textContent = '';
       status.classList.remove('error');
     }
     if (removeBtn) removeBtn.disabled = !State.userPhotoData;
+    if (viewFullBtn) viewFullBtn.hidden = !State.userPhotoData;
     this.renderAvatarElement(
       document.getElementById('avatar-preview-circle'),
       State.userPhotoData,
@@ -4217,6 +4231,7 @@ const App = {
       status.textContent = msg;
       status.classList.toggle('error', isErr);
     };
+    const viewFullBtn = document.getElementById('btn-view-full-avatar');
     if (!file) {
       this.pendingAvatarData = '';
       this.renderAvatarElement(
@@ -4224,6 +4239,7 @@ const App = {
         State.userPhotoData,
         State.userAvatarInitial
       );
+      if (viewFullBtn) viewFullBtn.hidden = !State.userPhotoData;
       setStatus('');
       return;
     }
@@ -4235,6 +4251,7 @@ const App = {
         compressed,
         State.userAvatarInitial
       );
+      if (viewFullBtn) viewFullBtn.hidden = false;
       setStatus('Pratinjau foto siap disimpan.');
     } catch (err) {
       this.pendingAvatarData = '';
@@ -5348,6 +5365,9 @@ const App = {
     document.getElementById('avatar-file-input').addEventListener('change', (e) => this.handleAvatarFileChange(e));
     document.getElementById('form-change-avatar').addEventListener('submit', (e) => this.saveUserAvatar(e));
     document.getElementById('btn-remove-avatar').addEventListener('click', () => this.removeUserAvatar());
+    document.getElementById('btn-view-full-avatar').addEventListener('click', () => this.openAvatarLightbox());
+    document.getElementById('avatar-preview-circle').addEventListener('click', () => this.openAvatarLightbox());
+    document.getElementById('info-modal-avatar').addEventListener('click', () => this.openAvatarLightbox(State.userPhotoData));
     document.getElementById('form-audit-signatures').addEventListener('submit', (e) => this.saveAuditSignatures(e));
     document.getElementById('form-it-support-settings').addEventListener('submit', (e) => this.saveItSupportSettings(e));
     document.getElementById('btn-print-qr').addEventListener('click', () => this.printQrLabel());
