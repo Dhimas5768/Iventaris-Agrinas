@@ -609,6 +609,10 @@ body.role-viewer .btn-icon.delete {
   display: none !important;
 }
 
+body.role-unit-editor .btn-icon.delete {
+  display: none !important;
+}
+
 body.role-non-it [data-it-only] {
   display: none !important;
 }
