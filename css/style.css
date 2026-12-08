@@ -1419,30 +1419,42 @@ table {
 }
 
 #view-hardware .master-barang-table-wrapper,
+#view-inventaris .inventory-table-wrapper {
+  width: 100%;
+  max-width: 100%;
+}
+
 #view-hardware .master-barang-table-scroll,
-#view-inventaris .inventory-table-wrapper,
 #view-inventaris .inventory-table-scroll {
   width: 100%;
-  overflow-x: hidden;
-}
-
-#view-hardware .master-barang-table-scroll > table.table-master-barang,
-#view-inventaris .inventory-table-scroll > table.table-data-inventaris {
-  width: 100% !important;
-  min-width: 0 !important;
   max-width: 100%;
-  table-layout: fixed;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
-.table-master-barang .barang-expand-column { width: 5%; }
-.table-master-barang .barang-code-column { width: 14%; }
-.table-master-barang .barang-type-column { width: 11%; }
-.table-master-barang .barang-model-column { width: 18%; }
-.table-master-barang .barang-location-column { width: 13%; }
-.table-master-barang .barang-year-column { width: 8%; }
-.table-master-barang .barang-status-barang-column { width: 10%; }
-.table-master-barang .barang-condition-column { width: 10%; }
-.table-master-barang .barang-actions-column { width: 11%; }
+#view-hardware .master-barang-table-scroll > table.table-master-barang {
+  width: 100%;
+  min-width: 980px;
+  max-width: none;
+  table-layout: auto;
+}
+
+#view-inventaris .inventory-table-scroll > table.table-data-inventaris {
+  width: 100%;
+  min-width: 920px;
+  max-width: none;
+  table-layout: auto;
+}
+
+.table-master-barang .barang-expand-column { width: 44px; }
+.table-master-barang .barang-code-column { width: auto; }
+.table-master-barang .barang-type-column { width: auto; }
+.table-master-barang .barang-model-column { width: auto; }
+.table-master-barang .barang-location-column { width: auto; }
+.table-master-barang .barang-year-column { width: auto; }
+.table-master-barang .barang-status-barang-column { width: auto; }
+.table-master-barang .barang-condition-column { width: auto; }
+.table-master-barang .barang-actions-column { width: 120px; }
 
 .status-barang-badge {
   display: inline-block;
@@ -1468,36 +1480,67 @@ table {
 
 #view-hardware .table-master-barang thead th,
 #view-inventaris .table-data-inventaris thead th {
-  padding: 11px 6px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: 0.72rem;
+  padding: 12px 10px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-size: 0.76rem;
 }
 
 #view-hardware .table-master-barang tbody td,
 #view-inventaris .table-data-inventaris tbody td {
-  padding: 10px 6px;
-  overflow-wrap: anywhere;
-  font-size: 0.78rem;
+  padding: 11px 10px;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-size: 0.82rem;
+  vertical-align: middle;
 }
 
 #view-hardware .table-master-barang td:first-child {
-  min-width: 0 !important;
+  min-width: 44px;
+  white-space: nowrap;
+}
+
+#view-hardware .table-master-barang .barang-summary-row > td:nth-child(2),
+#view-hardware .table-master-barang .barang-summary-row > td:nth-child(3),
+#view-hardware .table-master-barang .barang-summary-row > td:nth-child(5),
+#view-hardware .table-master-barang .barang-summary-row > td:nth-child(6),
+#view-hardware .table-master-barang .barang-summary-row > td:nth-child(7),
+#view-hardware .table-master-barang .barang-summary-row > td:nth-child(8),
+#view-hardware .table-master-barang .barang-summary-row > td:nth-child(9) {
+  white-space: nowrap;
+}
+
+#view-hardware .table-master-barang .barang-model-cell {
+  min-width: 170px;
+  white-space: normal;
+  word-break: normal;
+}
+
+#view-inventaris .table-data-inventaris tbody td:nth-child(1),
+#view-inventaris .table-data-inventaris tbody td:nth-child(3),
+#view-inventaris .table-data-inventaris tbody td:nth-child(6),
+#view-inventaris .table-data-inventaris tbody td:nth-child(7) {
+  white-space: nowrap;
 }
 
 #view-hardware .table-master-barang .asset-tag,
 #view-inventaris .table-data-inventaris .asset-tag {
-  max-width: 100%;
-  padding: 3px 4px;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  max-width: none;
+  padding: 3px 8px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 #view-hardware .table-master-barang .badge,
-#view-inventaris .table-data-inventaris .badge {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
+#view-inventaris .table-data-inventaris .badge,
+#view-hardware .table-master-barang .status-barang-badge,
+#view-inventaris .table-data-inventaris .status-barang-badge {
+  max-width: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .barang-expand-cell,
@@ -4931,58 +4974,56 @@ body.navigation-progress::before {
   }
 
   #view-hardware .master-barang-table-wrapper,
-  #view-hardware .master-barang-table-scroll,
-  #view-inventaris .inventory-table-wrapper,
-  #view-inventaris .inventory-table-scroll {
-    overflow-x: hidden !important;
+  #view-inventaris .inventory-table-wrapper {
+    width: 100%;
+    max-width: 100%;
   }
 
-  #view-hardware .master-barang-table-scroll > table.table-master-barang,
+  #view-hardware .master-barang-table-scroll,
+  #view-inventaris .inventory-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #view-hardware .master-barang-table-scroll > table.table-master-barang {
+    display: table !important;
+    width: 100% !important;
+    min-width: 960px !important;
+    max-width: none !important;
+    table-layout: auto;
+  }
+
   #view-inventaris .inventory-table-scroll > table.table-data-inventaris {
     display: table !important;
     width: 100% !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-    table-layout: fixed;
+    min-width: 900px !important;
+    max-width: none !important;
+    table-layout: auto;
   }
 
   #view-hardware .table-master-barang thead th,
   #view-inventaris .table-data-inventaris thead th {
-    padding: 9px 3px;
-    font-size: 0.62rem;
+    padding: 10px 8px;
+    font-size: 0.72rem;
+    white-space: nowrap;
   }
 
   #view-hardware .table-master-barang tbody td,
   #view-inventaris .table-data-inventaris tbody td {
-    padding: 8px 3px;
-    font-size: 0.68rem;
+    padding: 9px 8px;
+    font-size: 0.78rem;
   }
 
-  .table-master-barang .barang-expand-column { width: 5%; }
-  .table-master-barang .barang-code-column { width: 14%; }
-  .table-master-barang .barang-type-column { width: 10%; }
-  .table-master-barang .barang-model-column { width: 17%; }
-  .table-master-barang .barang-location-column { width: 12%; }
-  .table-master-barang .barang-year-column { width: 8%; }
-  .table-master-barang .barang-status-barang-column { width: 11%; }
-  .table-master-barang .barang-condition-column { width: 11%; }
-  .table-master-barang .barang-actions-column { width: 12%; }
-
-  .table-data-inventaris .inventory-code-column { width: 14%; }
-  .table-data-inventaris .inventory-holder-column { width: 19%; }
-  .table-data-inventaris .inventory-location-column { width: 12%; }
-  .table-data-inventaris .inventory-department-column { width: 12%; }
-  .table-data-inventaris .inventory-item-column { width: 17%; }
-  .table-data-inventaris .inventory-condition-column { width: 14%; }
-  .table-data-inventaris .inventory-actions-column { width: 12%; }
-
   .barang-expand-button {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
   }
 
   .barang-actions {
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: nowrap;
     gap: 3px;
   }
 
