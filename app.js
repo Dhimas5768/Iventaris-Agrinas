@@ -1095,6 +1095,10 @@ const App = {
     } else {
       list.innerHTML = entries.map(([email, kebunVal]) => {
         const isBuiltIn = Object.prototype.hasOwnProperty.call(DEFAULT_KEBUN_USERS, email);
+        const isUnitEditorEmail = State.kebunEditEmails.includes(String(email || '').trim().toLowerCase());
+        const accessBadgeHtml = isUnitEditorEmail
+          ? '<span class="kebun-access-badge kebun-access-badge--editor">Editor Unit</span>'
+          : '<span class="kebun-access-badge kebun-access-badge--readonly">Lihat Saja</span>';
         const baseUnits = this.normalizeKebunList(kebunVal);
         const units = email === 'pks@agrinas.co.id'
           ? this.normalizeKebunList([...baseUnits, ...this.getDynamicPksUnits()])
@@ -1103,7 +1107,10 @@ const App = {
         return `
         <li class="admin-email-item">
           <div class="kebun-user-info">
-            <span>${this.escape(email)}${isBuiltIn ? ' (bawaan)' : ''}</span>
+            <div class="kebun-user-header">
+              <span>${this.escape(email)}${isBuiltIn ? ' (bawaan)' : ''}</span>
+              ${accessBadgeHtml}
+            </div>
             <div class="kebun-unit-badges">${badgesHtml}</div>
           </div>
           <button type="button" class="btn btn-outline btn-remove-admin" data-remove-kebun-user="${this.escape(email)}"${isBuiltIn ? ' disabled title="Akun bawaan sistem tidak dapat dihapus dari menu ini"' : ''}>Hapus</button>
