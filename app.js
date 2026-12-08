@@ -5048,7 +5048,7 @@ const App = {
   },
 
   async logActivity(action, collectionName, itemName) {
-    if (!this.canManageData()) return;
+    if (!this.canMutateOperationalData()) return;
     try {
       await addDoc(collection(db, 'activity_logs'), {
         timestamp: Date.now(),
