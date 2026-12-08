@@ -104,7 +104,8 @@ const DEFAULT_KEBUN_USERS = {
 const DEFAULT_KEBUN_EDIT_EMAILS = [
   'faisal@agrinas.co.id',
   'kaunen@agrinas.co.id',
-  'deri@agrinas.co.id'
+  'deri@agrinas.co.id',
+  'agung@agrinas.co.id'
 ];
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
 const IT_ONLY_VIEWS = ['jabatan', 'pengaturan'];
@@ -2862,6 +2863,30 @@ const App = {
     select.value = this.hardwareLocationFilter;
   },
 
+  isNonComputerHardwareCategory(jenis) {
+    const text = String(jenis || '').trim().toLowerCase();
+    if (!text) return false;
+    // Hanya kategori komputer (PC/Desktop, Laptop, Server, All-in-One) yang menampilkan Prosesor, RAM, dan Penyimpanan
+    return !/(pc|desktop|laptop|server|all[\s-]?in[\s-]?one|\baio\b)/i.test(text);
+  },
+
+  updateHardwareSpecsVisibility(jenis) {
+    const hideSpecs = this.isNonComputerHardwareCategory(jenis);
+    ['hardware-prosesor-group', 'hardware-ram-group', 'hardware-penyimpanan-group'].forEach(groupId => {
+      const el = document.getElementById(groupId);
+      if (el) el.style.display = hideSpecs ? 'none' : '';
+    });
+  },
+
+  getStatusBarangBadge(statusBarang) {
+    const val = String(statusBarang || '').trim();
+    if (!val) return '<span style="color: var(--text-muted);">-</span>';
+    const cls = val.toLowerCase() === 'apn'
+      ? 'status-barang-badge--apn'
+      : (val.toLowerCase() === 'ex dpn' ? 'status-barang-badge--ex-dpn' : '');
+    return `<span class="status-barang-badge ${cls}">${this.escape(val)}</span>`;
+  },
+
   updateMacPlaceholder(jenis) {
     const macInput = document.getElementById('hardware-mac');
     if (jenis === 'Printer') {
@@ -2926,6 +2951,10 @@ const App = {
           <span>MAC Address</span>
           <strong>${this.escape(item.mac || '-')}</strong>
         </div>
+        <div class="barang-expanded-item">
+          <span>Status Barang</span>
+          <div>${this.getStatusBarangBadge(item.status_barang)}</div>
+        </div>
         <div class="barang-expanded-item barang-expanded-item--wide">
           <span>Keterangan Teknis</span>
           <p>${this.escape(item.keterangan_teknis || '-')}</p>
@@ -2948,7 +2977,7 @@ const App = {
       const matchLocation = this.hardwareLocationFilter === 'all' ||
         itemLokasi.toLowerCase() === this.hardwareLocationFilter.toLowerCase();
       const matchSearch = [
-        item.kode, item.jenis, item.merek, itemLokasi, item.sn, item.mac, item.pemegang,
+        item.kode, item.jenis, item.merek, itemLokasi, item.status_barang, item.sn, item.mac, item.pemegang,
         item.prosesor, item.ram, item.penyimpanan, item.keterangan_teknis
       ].some(value => String(value || '').toLowerCase().includes(keyword));
       return matchFilter && matchStatus && matchLocation && matchSearch;
@@ -2957,7 +2986,7 @@ const App = {
     document.getElementById('showing-hardware').textContent = `Menampilkan ${filtered.length} dari ${State.hardware.length} barang`;
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada barang yang cocok.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada barang yang cocok.</td></tr>';
       return;
     }
 
@@ -2982,6 +3011,7 @@ const App = {
           <td class="barang-model-cell">${this.escape(item.merek || '-')}</td>
           <td>${this.escape(lokasiDisplay)}</td>
           <td>${this.escape(year)}</td>
+          <td>${this.getStatusBarangBadge(item.status_barang)}</td>
           <td>${this.getStatusBadge(item.status)}</td>
           <td class="barang-actions-cell">
             <div class="barang-actions">
@@ -2998,7 +3028,7 @@ const App = {
           </td>
         </tr>
         <tr class="barang-detail-row${expanded ? ' is-expanded' : ''}">
-          <td colspan="8">
+          <td colspan="9">
             <div class="barang-detail-clip" id="${detailsId}" aria-hidden="${!expanded}">
               <div class="barang-detail-inner">${this.renderHardwareExpandedDetails(item)}</div>
             </div>
@@ -3040,20 +3070,24 @@ const App = {
       }
       document.getElementById('hardware-lokasi').value = existingLokasi;
       document.getElementById('hardware-status').value = hardware.status;
+      document.getElementById('hardware-status-barang').value = hardware.status_barang || '';
       document.getElementById('hardware-tahun').value = hardware.tahun || '';
       document.getElementById('hardware-prosesor').value = hardware.prosesor || '';
       document.getElementById('hardware-ram').value = hardware.ram || '';
       document.getElementById('hardware-penyimpanan').value = hardware.penyimpanan || '';
       document.getElementById('hardware-keterangan-teknis').value = hardware.keterangan_teknis || '';
       this.updateMacPlaceholder(hardware.jenis);
+      this.updateHardwareSpecsVisibility(hardware.jenis);
     } else {
       title.textContent = 'Tambah Master Barang';
       document.getElementById('hardware-id').value = '';
       document.getElementById('hardware-ip').value = '';
+      document.getElementById('hardware-status-barang').value = '';
       if (existingLokasi) {
         document.getElementById('hardware-lokasi').value = existingLokasi;
       }
       this.updateMacPlaceholder('');
+      this.updateHardwareSpecsVisibility('');
     }
     this.openModal('modal-hardware');
   },
@@ -3071,12 +3105,14 @@ const App = {
       return;
     }
     if (!this.validateUnitEditorLocation(lokasi)) return;
+    const jenis = document.getElementById('hardware-jenis').value;
+    const hideSpecs = this.isNonComputerHardwareCategory(jenis);
     const pemegang = tipeAlokasi === 'kantor'
       ? 'Kantor'
       : document.getElementById('hardware-pemegang').value;
     const payload = {
       kode: document.getElementById('hardware-kode').value.trim(),
-      jenis: document.getElementById('hardware-jenis').value,
+      jenis,
       merek: document.getElementById('hardware-merek').value.trim(),
       sn: document.getElementById('hardware-sn').value.trim(),
       mac: rawMac === '' ? '-' : rawMac,
@@ -3085,10 +3121,11 @@ const App = {
       pemegang,
       lokasi,
       status: document.getElementById('hardware-status').value,
+      status_barang: document.getElementById('hardware-status-barang').value.trim(),
       tahun: parseInt(document.getElementById('hardware-tahun').value, 10) || new Date().getFullYear(),
-      prosesor: document.getElementById('hardware-prosesor').value.trim(),
-      ram: document.getElementById('hardware-ram').value.trim(),
-      penyimpanan: document.getElementById('hardware-penyimpanan').value.trim(),
+      prosesor: hideSpecs ? '' : document.getElementById('hardware-prosesor').value.trim(),
+      ram: hideSpecs ? '' : document.getElementById('hardware-ram').value.trim(),
+      penyimpanan: hideSpecs ? '' : document.getElementById('hardware-penyimpanan').value.trim(),
       keterangan_teknis: document.getElementById('hardware-keterangan-teknis').value.trim(),
       updatedAt: serverTimestamp()
     };
@@ -3317,7 +3354,7 @@ const App = {
           <td>${holderHtml}</td>
           <td>${this.escape(itemLocation || '-')}</td>
           <td>${this.escape(jabatanText)}</td>
-          <td class="inventory-item-name">${this.escape(this.getHardwareCategory(item))} ${this.escape(item.merek || '')}</td>
+          <td class="inventory-item-name">${this.escape(this.getHardwareCategory(item))} ${this.escape(item.merek || '')}${item.status_barang ? ` ${this.getStatusBarangBadge(item.status_barang)}` : ''}</td>
           <td>${this.getInventoryConditionBadge(item.status)}</td>
           <td class="inventory-actions-cell">
             <button type="button" class="inventory-view-button" title="Lihat detail aset"
@@ -3397,7 +3434,7 @@ const App = {
               ${assets.map(asset => `
                 <tr>
                   <td><span class="asset-tag">${this.escape(asset.kode || '-')}</span></td>
-                  <td><strong>${this.escape(this.getHardwareCategory(asset))}</strong> ${this.escape(asset.merek || '')}</td>
+                  <td><strong>${this.escape(this.getHardwareCategory(asset))}</strong> ${this.escape(asset.merek || '')}${asset.status_barang ? ` ${this.getStatusBarangBadge(asset.status_barang)}` : ''}</td>
                   <td>${this.escape(asset.tahun || asset.tahun_perolehan || '-')}</td>
                   <td>${this.getInventoryConditionBadge(asset.status)}</td>
                   <td style="text-align: center;">
@@ -3463,6 +3500,10 @@ const App = {
       document.getElementById(elementId).textContent = value || '-';
     });
     document.getElementById('inventory-detail-condition').innerHTML = this.getInventoryConditionBadge(item.status);
+    const detailStatusBarangEl = document.getElementById('inventory-detail-status-barang');
+    if (detailStatusBarangEl) {
+      detailStatusBarangEl.innerHTML = this.getStatusBarangBadge(item.status_barang);
+    }
     document.getElementById('btn-inventory-detail-qr').dataset.assetId = item.id;
     this.openModal('modal-inventaris-detail');
   },
@@ -4165,11 +4206,11 @@ const App = {
   },
 
   exportHardwareCSV() {
-    let csv = 'Kode Aset,Jenis Perangkat,Merek & Tipe,Lokasi / Kebun,Serial Number,MAC Address,Pemegang,Kondisi,Tahun Perolehan,Prosesor,RAM,Penyimpanan (HDD / SSD),Keterangan Teknis\n';
+    let csv = 'Kode Aset,Jenis Perangkat,Merek & Tipe,Lokasi / Kebun,Status Barang,Serial Number,MAC Address,Pemegang,Kondisi,Tahun Perolehan,Prosesor,RAM,Penyimpanan (HDD / SSD),Keterangan Teknis\n';
     State.hardware.forEach(h => {
       csv += [
         h.kode, this.getHardwareCategory(h), h.merek, this.normalizeLocationName(h.lokasi) || '-',
-        h.sn, h.mac || '-', h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
+        h.status_barang || '-', h.sn, h.mac || '-', h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
         h.prosesor, h.ram, h.penyimpanan, h.keterangan_teknis
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
@@ -4189,6 +4230,7 @@ const App = {
       'Merek & Tipe': h.merek || '-',
       'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '-',
       'Tahun Perolehan': h.tahun || h.tahun_perolehan || '-',
+      'Status Barang': h.status_barang || '-',
       Kondisi: h.status || '-',
       'Serial Number': h.sn || '-',
       'MAC Address': h.mac || '-',
@@ -4205,7 +4247,7 @@ const App = {
     );
     ws['!cols'] = [
       { wch: 5 }, { wch: 16 }, { wch: 16 }, { wch: 24 }, { wch: 18 },
-      { wch: 15 }, { wch: 16 }, { wch: 20 }, { wch: 18 }, { wch: 22 },
+      { wch: 15 }, { wch: 14 }, { wch: 16 }, { wch: 20 }, { wch: 18 }, { wch: 22 },
       { wch: 18 }, { wch: 12 }, { wch: 20 }, { wch: 28 }
     ];
     window.XLSX.utils.book_append_sheet(wb, ws, 'Master Barang');
@@ -5433,6 +5475,7 @@ const App = {
 
     document.getElementById('hardware-jenis').addEventListener('change', (e) => {
       this.updateMacPlaceholder(e.target.value);
+      this.updateHardwareSpecsVisibility(e.target.value);
     });
     document.getElementById('hardware-tipe-alokasi').addEventListener('change', (e) => {
       this.updateHardwareAllocationUI(e.target.value);

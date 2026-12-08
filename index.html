@@ -557,6 +557,7 @@
                 <col class="barang-model-column">
                 <col class="barang-location-column">
                 <col class="barang-year-column">
+                <col class="barang-status-barang-column">
                 <col class="barang-condition-column">
                 <col class="barang-actions-column">
               </colgroup>
@@ -568,6 +569,7 @@
                   <th>Merek &amp; Tipe</th>
                   <th>Lokasi / Kebun</th>
                   <th>Tahun Perolehan</th>
+                  <th>Status Barang</th>
                   <th>Kondisi</th>
                   <th class="barang-actions-heading">Aksi</th>
                 </tr>
@@ -1314,7 +1316,7 @@
               <select id="hardware-lokasi" required></select>
             </div>
             <div class="form-group">
-              <label for="hardware-status">Kondisi / Status <span style="color:var(--danger)">*</span></label>
+              <label for="hardware-status">Kondisi <span style="color:var(--danger)">*</span></label>
               <select id="hardware-status" required>
                 <option value="Baik">Baik</option>
                 <option value="Sedang Diperbaiki">Sedang Diperbaiki</option>
@@ -1324,18 +1326,26 @@
               </select>
             </div>
             <div class="form-group">
+              <label for="hardware-status-barang">Status Barang <span style="color:var(--danger)">*</span></label>
+              <select id="hardware-status-barang" required>
+                <option value="">Pilih Status Barang...</option>
+                <option value="Ex DPN">Ex DPN</option>
+                <option value="APN">APN</option>
+              </select>
+            </div>
+            <div class="form-group">
               <label for="hardware-tahun">Tahun Perolehan</label>
               <input type="number" id="hardware-tahun" placeholder="2024" min="2000" max="2035">
             </div>
-            <div class="form-group">
+            <div class="form-group" id="hardware-prosesor-group">
               <label for="hardware-prosesor">Prosesor <span class="form-optional">(opsional)</span></label>
               <input type="text" id="hardware-prosesor" placeholder="Contoh: Intel Core i5-1235U">
             </div>
-            <div class="form-group">
+            <div class="form-group" id="hardware-ram-group">
               <label for="hardware-ram">RAM <span class="form-optional">(opsional)</span></label>
               <input type="text" id="hardware-ram" placeholder="Contoh: 16 GB DDR4">
             </div>
-            <div class="form-group">
+            <div class="form-group" id="hardware-penyimpanan-group">
               <label for="hardware-penyimpanan">Penyimpanan (HDD / SSD) <span class="form-optional">(opsional)</span></label>
               <input type="text" id="hardware-penyimpanan" placeholder="Contoh: SSD NVMe 512 GB">
             </div>
@@ -1728,6 +1738,10 @@
           <div class="inventory-detail-item">
             <span>Kondisi</span>
             <div id="inventory-detail-condition">-</div>
+          </div>
+          <div class="inventory-detail-item">
+            <span>Status Barang</span>
+            <div id="inventory-detail-status-barang">-</div>
           </div>
           <div class="inventory-detail-item">
             <span>Tahun Perolehan</span>
