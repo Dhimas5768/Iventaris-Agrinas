@@ -816,6 +816,35 @@ body.role-user-kebun #inventory-location-label,
   min-width: 0;
 }
 
+.kebun-user-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kebun-access-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.kebun-access-badge--editor {
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7dfc2;
+}
+
+.kebun-access-badge--readonly {
+  background: #f1f3f4;
+  color: #5f6368;
+  border: 1px solid #dadce0;
+}
+
 .kebun-unit-badges {
   display: flex;
   flex-wrap: wrap;
