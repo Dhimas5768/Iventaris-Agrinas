@@ -1434,7 +1434,7 @@ table {
 
 #view-hardware .master-barang-table-scroll > table.table-master-barang {
   width: 100%;
-  min-width: 980px;
+  min-width: 1050px;
   max-width: none;
   table-layout: auto;
 }
@@ -4990,7 +4990,7 @@ body.navigation-progress::before {
   #view-hardware .master-barang-table-scroll > table.table-master-barang {
     display: table !important;
     width: 100% !important;
-    min-width: 960px !important;
+    min-width: 1050px !important;
     max-width: none !important;
     table-layout: auto;
   }
