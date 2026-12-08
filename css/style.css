@@ -1435,13 +1435,36 @@ table {
 }
 
 .table-master-barang .barang-expand-column { width: 5%; }
-.table-master-barang .barang-code-column { width: 15%; }
-.table-master-barang .barang-type-column { width: 12%; }
-.table-master-barang .barang-model-column { width: 20%; }
-.table-master-barang .barang-location-column { width: 14%; }
-.table-master-barang .barang-year-column { width: 9%; }
-.table-master-barang .barang-condition-column { width: 12%; }
-.table-master-barang .barang-actions-column { width: 13%; }
+.table-master-barang .barang-code-column { width: 14%; }
+.table-master-barang .barang-type-column { width: 11%; }
+.table-master-barang .barang-model-column { width: 18%; }
+.table-master-barang .barang-location-column { width: 13%; }
+.table-master-barang .barang-year-column { width: 8%; }
+.table-master-barang .barang-status-barang-column { width: 10%; }
+.table-master-barang .barang-condition-column { width: 10%; }
+.table-master-barang .barang-actions-column { width: 11%; }
+
+.status-barang-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.status-barang-badge--apn {
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7dfc2;
+}
+
+.status-barang-badge--ex-dpn {
+  background: #e8f0fe;
+  color: #1967d2;
+  border: 1px solid #c2d7fa;
+}
 
 #view-hardware .table-master-barang thead th,
 #view-inventaris .table-data-inventaris thead th {
@@ -4935,14 +4958,15 @@ body.navigation-progress::before {
     font-size: 0.68rem;
   }
 
-  .table-master-barang .barang-expand-column { width: 6%; }
-  .table-master-barang .barang-code-column { width: 15%; }
-  .table-master-barang .barang-type-column { width: 11%; }
-  .table-master-barang .barang-model-column { width: 19%; }
-  .table-master-barang .barang-location-column { width: 14%; }
-  .table-master-barang .barang-year-column { width: 9%; }
-  .table-master-barang .barang-condition-column { width: 13%; }
-  .table-master-barang .barang-actions-column { width: 13%; }
+  .table-master-barang .barang-expand-column { width: 5%; }
+  .table-master-barang .barang-code-column { width: 14%; }
+  .table-master-barang .barang-type-column { width: 10%; }
+  .table-master-barang .barang-model-column { width: 17%; }
+  .table-master-barang .barang-location-column { width: 12%; }
+  .table-master-barang .barang-year-column { width: 8%; }
+  .table-master-barang .barang-status-barang-column { width: 11%; }
+  .table-master-barang .barang-condition-column { width: 11%; }
+  .table-master-barang .barang-actions-column { width: 12%; }
 
   .table-data-inventaris .inventory-code-column { width: 14%; }
   .table-data-inventaris .inventory-holder-column { width: 19%; }
