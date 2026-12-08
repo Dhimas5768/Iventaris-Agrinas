@@ -26,6 +26,7 @@ import {
   deleteDoc,
   getDocs,
   getDoc,
+  writeBatch,
   onSnapshot,
   query,
   where,
@@ -94,12 +95,17 @@ const DEFAULT_KEBUN_USERS = {
   'ledo2@agrinas.co.id': ['Ledo 2'],
   'ledo3@agrinas.co.id': ['Ledo 3'],
   'ledo4@agrinas.co.id': ['Ledo 4'],
-  'pks@agrinas.co.id': ['PKS', 'PKS Wirata', 'PKS Darmek', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo'],
-  'kaunen@agrinas.co.id': ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmek', 'PKS Darmek', 'Dermaga Kartiasa'],
+  'pks@agrinas.co.id': ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo'],
+  'kaunen@agrinas.co.id': ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa'],
   'agung@agrinas.co.id': ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport'],
   'deri@agrinas.co.id': ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2'],
   'faisal@agrinas.co.id': ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
 };
+const DEFAULT_KEBUN_EDIT_EMAILS = [
+  'faisal@agrinas.co.id',
+  'kaunen@agrinas.co.id',
+  'deri@agrinas.co.id'
+];
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
 const IT_ONLY_VIEWS = ['jabatan', 'pengaturan'];
 const KEBUN_USER_HOME_VIEW = 'inventaris';
@@ -136,7 +142,7 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'CP3', nama_kebun: 'CP 3', kategori: 'Kebun' },
   { kode_kebun: 'TKR', nama_kebun: 'Teluk Keramat', kategori: 'Kebun' },
   { kode_kebun: 'KMP', nama_kebun: 'KMP', kategori: 'Kebun' },
-  { kode_kebun: 'DMK', nama_kebun: 'Darmek', kategori: 'Kebun' },
+  { kode_kebun: 'DMK', nama_kebun: 'Darmex', kategori: 'Kebun' },
   { kode_kebun: 'LD1', nama_kebun: 'Ledo 1', kategori: 'Kebun' },
   { kode_kebun: 'LD2', nama_kebun: 'Ledo 2', kategori: 'Kebun' },
   { kode_kebun: 'LD3', nama_kebun: 'Ledo 3', kategori: 'Kebun' },
@@ -144,7 +150,7 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'BJI', nama_kebun: 'BJI', kategori: 'Kebun' },
   // PKS
   { kode_kebun: 'PKS-WR', nama_kebun: 'PKS Wirata', kategori: 'PKS' },
-  { kode_kebun: 'PKS-DMK', nama_kebun: 'PKS Darmek', kategori: 'PKS' },
+  { kode_kebun: 'PKS-DMK', nama_kebun: 'PKS Darmex', kategori: 'PKS' },
   { kode_kebun: 'PKS-CP1', nama_kebun: 'PKS CP 1', kategori: 'PKS' },
   { kode_kebun: 'PKS-CP2', nama_kebun: 'PKS CP 2', kategori: 'PKS' },
   { kode_kebun: 'PKS-LD', nama_kebun: 'PKS Ledo', kategori: 'PKS' },
@@ -176,6 +182,7 @@ const State = {
   editEmails: [...DEFAULT_EDIT_EMAILS],
   userRoles: { ...DEFAULT_USER_ROLES },
   kebunUsers: { ...DEFAULT_KEBUN_USERS },
+  kebunEditEmails: [...DEFAULT_KEBUN_EDIT_EMAILS],
   assignedKebun: '',
   assignedKebuns: [],
   selectedUserUnit: '',
@@ -379,27 +386,32 @@ const App = {
     const isAdmin = this.isAdmin(user);
     const isIT = this.isITUser(user);
     const canManage = this.canManageData(user);
+    const isUnitEditor = this.isUnitEditor(user);
+    const canMutateOp = this.canMutateOperationalData(user);
     const assignedKebuns = isIT ? [] : this.getAssignedKebuns(user);
     const assignedKebunLabel = assignedKebuns.join(', ');
     const email = user && user.email ? user.email.trim().toLowerCase() : '';
-    const roleLabel = (USER_PROFILE_BY_EMAIL[email] && USER_PROFILE_BY_EMAIL[email].role) || this.getUserRole(user);
+    const roleLabel = isUnitEditor
+      ? 'Admin Unit'
+      : ((USER_PROFILE_BY_EMAIL[email] && USER_PROFILE_BY_EMAIL[email].role) || this.getUserRole(user));
     const headerRole = document.getElementById('header-user-role');
     const accountRole = document.getElementById('info-account-role');
 
     headerRole.textContent = roleLabel;
-    headerRole.classList.toggle('role-admin', canManage);
-    headerRole.classList.toggle('role-viewer', !canManage);
-    document.body.classList.toggle('role-viewer', !canManage);
+    headerRole.classList.toggle('role-admin', canMutateOp);
+    headerRole.classList.toggle('role-viewer', !canMutateOp);
+    document.body.classList.toggle('role-viewer', !canMutateOp);
+    document.body.classList.toggle('role-unit-editor', isUnitEditor);
     document.body.classList.toggle('role-non-admin', !isAdmin);
     document.body.classList.toggle('role-non-it', !isIT);
     accountRole.textContent = assignedKebunLabel ? `${roleLabel} (${assignedKebunLabel})` : roleLabel;
-    accountRole.classList.toggle('badge-success', canManage);
-    accountRole.classList.toggle('badge-info', !canManage);
+    accountRole.classList.toggle('badge-success', canMutateOp);
+    accountRole.classList.toggle('badge-info', !canMutateOp);
 
-    // Role & kebun aktif: User Kebun / Wilayah (view-only) hanya melihat data unit yang ditetapkan
-    const isUserKebunViewOnly = assignedKebuns.length > 0 && !canManage;
-    document.body.classList.toggle('role-user-kebun', isUserKebunViewOnly);
-    State.activeRole = isIT ? 'it' : (canManage ? 'edit' : (isUserKebunViewOnly ? ROLE_USER_KEBUN : 'view'));
+    // Role & kebun aktif: User Kebun / Admin Unit hanya mengakses data unit yang ditetapkan
+    const isUserKebunScoped = assignedKebuns.length > 0 && !canManage;
+    document.body.classList.toggle('role-user-kebun', isUserKebunScoped);
+    State.activeRole = isIT ? 'it' : (canManage ? 'edit' : (isUnitEditor ? 'unit_editor' : (isUserKebunScoped ? ROLE_USER_KEBUN : 'view')));
     const prevKey = State.assignedKebuns.join('|');
     const nextKey = assignedKebuns.join('|');
     if (prevKey !== nextKey || State.assignedKebun !== assignedKebunLabel) {
@@ -458,12 +470,28 @@ const App = {
     return level === 'it' || level === 'edit';
   },
 
+  isUnitEditor(user = State.user) {
+    if (!user || !user.email) return false;
+    if (this.canManageData(user)) return false;
+    const email = user.email.trim().toLowerCase();
+    return this.getAssignedKebuns(user).length > 0 && State.kebunEditEmails.includes(email);
+  },
+
+  canMutateOperationalData(user = State.user) {
+    return this.canManageData(user) || this.isUnitEditor(user);
+  },
+
+  canDeleteOperationalData(user = State.user) {
+    return this.canManageData(user);
+  },
+
   getUserRole(user = State.user) {
     if (!user || !user.email) return '';
     const email = user.email.trim().toLowerCase();
     if (this.isAdmin(user)) return (USER_PROFILE_BY_EMAIL[email] && USER_PROFILE_BY_EMAIL[email].role) || 'Admin IT';
     if (State.userRoles[email]) return State.userRoles[email];
     if (State.editEmails.includes(email)) return 'Staf Edit';
+    if (this.isUnitEditor(user)) return 'Admin Unit';
     return State.kebunUsers[email] ? USER_KEBUN_LABEL : '';
   },
 
@@ -767,6 +795,52 @@ const App = {
     return normalized;
   },
 
+  normalizeKebunEditEmails(list) {
+    const base = Array.isArray(list) ? list : [];
+    return [...new Set([
+      ...DEFAULT_KEBUN_EDIT_EMAILS,
+      ...base.map(e => String(e || '').trim().toLowerCase()).filter(e => e.includes('@'))
+    ])];
+  },
+
+  sanitizeLegacyKebunUsers(rawKebunUsers) {
+    let hasLegacyChanges = false;
+    const cleanedRaw = {};
+    if (rawKebunUsers && typeof rawKebunUsers === 'object' && !Array.isArray(rawKebunUsers)) {
+      Object.entries(rawKebunUsers).forEach(([email, kebunVal]) => {
+        const items = Array.isArray(kebunVal) ? kebunVal : (typeof kebunVal === 'string' ? [kebunVal] : []);
+        const mapped = items.map(unit => {
+          const text = String(unit || '').trim();
+          if (/^darmek$/i.test(text)) {
+            hasLegacyChanges = true;
+            return 'Darmex';
+          }
+          if (/^pks\s+darmek$/i.test(text)) {
+            hasLegacyChanges = true;
+            return 'PKS Darmex';
+          }
+          return text;
+        });
+        cleanedRaw[email] = mapped;
+      });
+    }
+    return {
+      normalized: this.normalizeKebunUsers(cleanedRaw),
+      hasLegacyChanges
+    };
+  },
+
+  async syncLegacyKebunUsersIfIT(normalizedKebunUsers, hasLegacyChanges) {
+    if (!hasLegacyChanges || !this.isITUser() || this._legacyKebunUsersSynced) return;
+    this._legacyKebunUsersSynced = true;
+    try {
+      await setDoc(doc(db, 'settings', 'roles'), { kebunUsers: normalizedKebunUsers }, { merge: true });
+    } catch (err) {
+      this._legacyKebunUsersSynced = false;
+      console.warn('Gagal menyinkronkan pembersihan nama unit lama di settings/roles:', err);
+    }
+  },
+
   async loadAdminEmails() {
     try {
       const snapshot = await getDoc(doc(db, 'settings', 'roles'));
@@ -778,7 +852,10 @@ const App = {
       State.adminEmails = itList;
       State.editEmails = this.normalizeEditEmails(settings.editEmails);
       State.userRoles = this.normalizeUserRoles(settings.userRoles);
-      State.kebunUsers = this.normalizeKebunUsers(settings.kebunUsers);
+      const { normalized: cleanedKebunUsers, hasLegacyChanges } = this.sanitizeLegacyKebunUsers(settings.kebunUsers);
+      State.kebunUsers = cleanedKebunUsers;
+      State.kebunEditEmails = this.normalizeKebunEditEmails(settings.kebunEditEmails);
+      await this.syncLegacyKebunUsersIfIT(cleanedKebunUsers, hasLegacyChanges);
     } catch (error) {
       console.error('Gagal membaca daftar akses pengelola dari Firestore:', error);
       State.itEmails = [...DEFAULT_IT_EMAILS];
@@ -786,6 +863,7 @@ const App = {
       State.editEmails = [...DEFAULT_EDIT_EMAILS];
       State.userRoles = { ...DEFAULT_USER_ROLES };
       State.kebunUsers = { ...DEFAULT_KEBUN_USERS };
+      State.kebunEditEmails = [...DEFAULT_KEBUN_EDIT_EMAILS];
     }
   },
 
@@ -1124,6 +1202,40 @@ const App = {
     return false;
   },
 
+  requireOperationalMutate() {
+    if (this.canMutateOperationalData()) return true;
+    alert('Aksi ini hanya tersedia untuk akun IT, Pengelola, atau Admin Unit.');
+    return false;
+  },
+
+  requireOperationalDelete() {
+    if (this.canDeleteOperationalData()) return true;
+    alert('Aksi hapus hanya tersedia untuk akun IT atau Pengelola.');
+    return false;
+  },
+
+  getUnitScopedFormLocations() {
+    const all = this.getSelectableLocations();
+    if (!this.isUnitEditor()) return all;
+    const assigned = this.getAssignedKebuns();
+    const byName = new Map(all.map(item => [item.nama_kebun.toLowerCase(), item]));
+    return assigned.map(name => {
+      const cleaned = this.normalizeLocationName(name);
+      return byName.get(cleaned.toLowerCase()) || { nama_kebun: cleaned, kategori: '' };
+    });
+  },
+
+  validateUnitEditorLocation(lokasi) {
+    if (!this.isUnitEditor()) return true;
+    const cleaned = this.normalizeLocationName(lokasi);
+    const assigned = this.getAssignedKebuns().map(u => this.normalizeLocationName(u).toLowerCase());
+    if (!cleaned || !assigned.includes(cleaned.toLowerCase())) {
+      this.showToast('Lokasi yang dipilih tidak termasuk dalam unit wilayah hak akses Anda.', 'warning');
+      return false;
+    }
+    return true;
+  },
+
   showToast(message, type = 'success') {
     const region = document.querySelector('.toast-region');
     if (!region) return;
@@ -1277,7 +1389,10 @@ const App = {
       State.adminEmails = itList;
       State.editEmails = this.normalizeEditEmails(settings.editEmails);
       State.userRoles = this.normalizeUserRoles(settings.userRoles);
-      State.kebunUsers = this.normalizeKebunUsers(settings.kebunUsers);
+      const { normalized: cleanedKebunUsers, hasLegacyChanges } = this.sanitizeLegacyKebunUsers(settings.kebunUsers);
+      State.kebunUsers = cleanedKebunUsers;
+      State.kebunEditEmails = this.normalizeKebunEditEmails(settings.kebunEditEmails);
+      await this.syncLegacyKebunUsersIfIT(cleanedKebunUsers, hasLegacyChanges);
       this.renderAdminEmailList();
       this.renderEditEmailList();
       this.renderKebunUserList();
@@ -1433,8 +1548,9 @@ const App = {
       State.adminEmails = [...DEFAULT_IT_EMAILS];
       State.editEmails = [...DEFAULT_EDIT_EMAILS];
       State.kebunUsers = { ...DEFAULT_KEBUN_USERS };
+      State.kebunEditEmails = [...DEFAULT_KEBUN_EDIT_EMAILS];
       this.itUnitPrompted = false;
-      document.body.classList.remove('role-user-kebun', 'role-non-it');
+      document.body.classList.remove('role-user-kebun', 'role-unit-editor', 'role-non-it');
       this.updateHeaderUnitIndicator(false);
       this.closeModal('modal-select-unit');
     }
@@ -1837,11 +1953,14 @@ const App = {
   },
 
   openKaryawanModal(karyawan = null) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const title = document.getElementById('modal-karyawan-title');
     const form = document.getElementById('form-karyawan');
     form.reset();
-    this.populateKaryawanLokasiDropdown(karyawan ? karyawan.lokasi : '');
+    const defaultUnitLokasi = !karyawan && this.isUnitEditor()
+      ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
+      : '';
+    this.populateKaryawanLokasiDropdown(karyawan ? karyawan.lokasi : defaultUnitLokasi);
     this.populateKaryawanJabatanDropdown(karyawan ? karyawan.jabatan : '');
 
     if (karyawan) {
@@ -1871,15 +1990,17 @@ const App = {
 
   async saveKaryawan(e) {
     e.preventDefault();
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('karyawan-id').value;
+    const lokasi = this.normalizeLocationName(document.getElementById('karyawan-lokasi').value);
+    if (!this.validateUnitEditorLocation(lokasi)) return;
     const payload = {
       nik: document.getElementById('karyawan-nik').value.trim(),
       nama: document.getElementById('karyawan-nama').value.trim(),
       departemen: document.getElementById('karyawan-departemen').value.trim(),
       divisi: document.getElementById('karyawan-departemen').value.trim(),
       jabatan: document.getElementById('karyawan-jabatan').value.trim(),
-      lokasi: document.getElementById('karyawan-lokasi').value.trim(),
+      lokasi,
       status_karyawan: document.getElementById('karyawan-status-karyawan').value,
       statusInventaris: document.getElementById('karyawan-status-inventaris').value,
       keteranganInventaris: document.getElementById('karyawan-keterangan-inventaris').value.trim(),
@@ -2047,7 +2168,7 @@ const App = {
   },
 
   async deleteKaryawan(id) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalDelete()) return;
     const karyawan = State.karyawan.find(item => item.id === id);
     if (!karyawan) {
       this.showToast('Data karyawan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
@@ -2241,18 +2362,40 @@ const App = {
   },
 
   getSelectableLocations() {
-    const source = State.assignedKebun ? State.kebun : [...DEFAULT_KEBUN, ...State.kebun];
+    const liveSource = State.assignedKebun
+      ? State.kebun
+      : (Raw.kebun.length ? Raw.kebun : State.kebun);
+    const source = liveSource.length ? liveSource : DEFAULT_KEBUN;
     const locations = new Map();
     source.forEach(item => {
       const nama_kebun = this.normalizeLocationName(item.nama_kebun);
       if (!nama_kebun) return;
       const key = nama_kebun.toLowerCase();
-      const kategori = ['CRO', 'KBL', 'HO'].includes(nama_kebun)
+      const kategori = ['CRO', 'KBL', 'HO', 'Aset'].includes(nama_kebun)
         ? 'Kantor'
         : (item.kategori || '');
       if (!locations.has(key)) locations.set(key, { ...item, nama_kebun, kategori });
     });
-    return [...locations.values()];
+    // Urutan referensi hanya untuk menyusun posisi tombol/opsi yang ada di Master Kebun
+    const orderByName = new Map(
+      DEFAULT_KEBUN.map((item, idx) => [this.normalizeLocationName(item.nama_kebun).toLowerCase(), idx])
+    );
+    const orderByCode = new Map(
+      DEFAULT_KEBUN.map((item, idx) => [String(item.kode_kebun || '').trim().toLowerCase(), idx])
+    );
+    const getOrder = item => {
+      const nameKey = item.nama_kebun.toLowerCase();
+      if (orderByName.has(nameKey)) return orderByName.get(nameKey);
+      const codeKey = String(item.kode_kebun || '').trim().toLowerCase();
+      if (codeKey && orderByCode.has(codeKey)) return orderByCode.get(codeKey);
+      return 9999;
+    };
+    return [...locations.values()].sort((a, b) => {
+      const ia = getOrder(a);
+      const ib = getOrder(b);
+      if (ia !== ib) return ia - ib;
+      return a.nama_kebun.localeCompare(b.nama_kebun, 'id', { numeric: true });
+    });
   },
 
   countKaryawanAtLocation(namaKebun) {
@@ -2299,15 +2442,18 @@ const App = {
   populateKaryawanLokasiDropdown(selectedLokasi = '') {
     const select = document.getElementById('karyawan-lokasi');
     if (!select) return;
-    const locations = this.getSelectableLocations();
+    const locations = this.getUnitScopedFormLocations();
     const normalizedSelected = this.normalizeLocationName(String(selectedLokasi || '').trim());
+    select.required = this.isUnitEditor();
     select.innerHTML = this.buildGroupedLocationOptionsHtml(
       locations,
       '<option value="">Pilih lokasi kerja...</option>',
       normalizedSelected,
-      true
+      !this.isUnitEditor()
     );
-    if (normalizedSelected) select.value = normalizedSelected;
+    if (normalizedSelected && (!this.isUnitEditor() || locations.some(l => l.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase()))) {
+      select.value = normalizedSelected;
+    }
   },
 
   renderKebunTable() {
@@ -2365,6 +2511,115 @@ const App = {
     this.openModal('modal-kebun');
   },
 
+  async cascadeRenameUnitLocation(oldName, newName) {
+    const cleanOld = this.normalizeLocationName(oldName);
+    const cleanNew = this.normalizeLocationName(newName);
+    const norm = value => this.normalizeLocationName(value).toLowerCase();
+    if (!cleanOld || !cleanNew || cleanOld === cleanNew) {
+      return { updatedDocsCount: 0, updatedUsersCount: 0 };
+    }
+
+    // 1. Update seluruh data operasional di Firestore memakai writeBatch (aman untuk jumlah dokumen banyak)
+    const operationalCollections = ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'];
+    const refsToUpdate = [];
+    const seenPaths = new Set();
+
+    for (const colName of operationalCollections) {
+      const snap = await getDocs(query(collection(db, colName), where('lokasi', '==', cleanOld)));
+      snap.docs.forEach(docSnap => {
+        if (!seenPaths.has(docSnap.ref.path)) {
+          seenPaths.add(docSnap.ref.path);
+          refsToUpdate.push(docSnap.ref);
+        }
+      });
+      // Tangkap variasi huruf besar/kecil yang mungkin sudah ada di cache Raw
+      const rawItems = Array.isArray(Raw[colName]) ? Raw[colName] : [];
+      rawItems.forEach(item => {
+        if (item && item.id && norm(item.lokasi) === norm(cleanOld)) {
+          const ref = doc(db, colName, item.id);
+          if (!seenPaths.has(ref.path)) {
+            seenPaths.add(ref.path);
+            refsToUpdate.push(ref);
+          }
+        }
+      });
+    }
+
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < refsToUpdate.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      refsToUpdate.slice(i, i + BATCH_LIMIT).forEach(ref => {
+        batch.update(ref, {
+          lokasi: cleanNew,
+          updatedAt: serverTimestamp()
+        });
+      });
+      await batch.commit();
+    }
+
+    // 2. Sinkronkan hak akses User Kebun/Wilayah di settings/roles (khusus IT agar tidak permission-denied di role Pengelola)
+    let updatedUsersCount = 0;
+    if (this.isITUser()) {
+      let rawMap = { ...State.kebunUsers };
+      try {
+        const rolesSnap = await getDoc(doc(db, 'settings', 'roles'));
+        if (rolesSnap.exists() && rolesSnap.data().kebunUsers) {
+          rawMap = rolesSnap.data().kebunUsers;
+        }
+      } catch (err) {
+        console.warn('Gagal membaca settings/roles sebelum sinkronisasi rename unit:', err);
+      }
+      const mergedMap = this.normalizeKebunUsers(rawMap);
+      const nextMap = {};
+      Object.entries(mergedMap).forEach(([email, units]) => {
+        const list = this.normalizeKebunList(units);
+        let changed = false;
+        const replaced = list.map(u => {
+          if (norm(u) === norm(cleanOld)) {
+            changed = true;
+            return cleanNew;
+          }
+          return u;
+        });
+        if (changed) updatedUsersCount++;
+        nextMap[email] = this.normalizeKebunList(replaced);
+      });
+
+      if (updatedUsersCount > 0) {
+        await setDoc(doc(db, 'settings', 'roles'), { kebunUsers: nextMap }, { merge: true });
+        State.kebunUsers = nextMap;
+        this.renderKebunUserList();
+      }
+    }
+
+    // 3. Perbarui state filter aktif di layar bila sedang memfilter unit lama
+    if (State.itSelectedUnit && norm(State.itSelectedUnit) === norm(cleanOld)) {
+      State.itSelectedUnit = cleanNew;
+      this.updateHeaderUnitIndicator(true);
+    }
+    if (State.selectedUserUnit && norm(State.selectedUserUnit) === norm(cleanOld)) {
+      State.selectedUserUnit = cleanNew;
+      this.updateHeaderUnitIndicator(false);
+    }
+    if (this.inventoryLocationFilter !== 'all' && norm(this.inventoryLocationFilter) === norm(cleanOld)) {
+      this.inventoryLocationFilter = cleanNew;
+    }
+    if (this.hardwareLocationFilter !== 'all' && norm(this.hardwareLocationFilter) === norm(cleanOld)) {
+      this.hardwareLocationFilter = cleanNew;
+    }
+
+    // Pastikan cache lokal ikut mencerminkan perubahan sebelum snapshot selesai
+    Raw.kebun = Raw.kebun.map(k => (norm(k.nama_kebun) === norm(cleanOld) ? { ...k, nama_kebun: cleanNew } : k));
+    this.applyDataScope();
+    this.populateKebunUserSelect();
+    this.renderAll();
+
+    return {
+      updatedDocsCount: refsToUpdate.length,
+      updatedUsersCount
+    };
+  },
+
   async saveKebun(e) {
     e.preventDefault();
     if (!this.requireManager()) return;
@@ -2392,31 +2647,30 @@ const App = {
     }
 
     try {
+      let cascadeSummary = null;
       if (id) {
         const oldItem = State.kebun.find(item => item.id === id);
         await updateDoc(doc(db, 'kebun', id), payload);
-        if (oldItem && norm(oldItem.nama_kebun) !== norm(payload.nama_kebun)) {
-          const affected = State.karyawan.filter(k => norm(k.lokasi) === norm(oldItem.nama_kebun));
-          for (const employee of affected) {
-            await updateDoc(doc(db, 'karyawan', employee.id), {
-              lokasi: payload.nama_kebun,
-              updatedAt: serverTimestamp()
-            });
-          }
-          const affectedHardware = State.hardware.filter(h => norm(h.lokasi) === norm(oldItem.nama_kebun));
-          for (const hw of affectedHardware) {
-            await updateDoc(doc(db, 'hardware', hw.id), {
-              lokasi: payload.nama_kebun,
-              updatedAt: serverTimestamp()
-            });
-          }
+        if (oldItem && String(oldItem.nama_kebun || '').trim() !== payload.nama_kebun) {
+          cascadeSummary = await this.cascadeRenameUnitLocation(oldItem.nama_kebun, payload.nama_kebun);
         }
       } else {
         await addDoc(collection(db, 'kebun'), payload);
       }
       await this.logActivity(id ? 'Edit' : 'Tambah', 'kebun', `${payload.kode_kebun} - ${payload.nama_kebun}`);
       this.closeModal('modal-kebun');
-      this.showToast(id ? 'Data kebun berhasil diperbarui.' : 'Data kebun berhasil disimpan.');
+      if (cascadeSummary) {
+        const parts = [`Nama unit diubah ke "${payload.nama_kebun}"`];
+        if (cascadeSummary.updatedDocsCount > 0) {
+          parts.push(`${cascadeSummary.updatedDocsCount} data operasional disinkronkan`);
+        }
+        if (cascadeSummary.updatedUsersCount > 0) {
+          parts.push(`${cascadeSummary.updatedUsersCount} hak akses user diperbarui`);
+        }
+        this.showToast(`${parts.join(', ')}.`);
+      } else {
+        this.showToast(id ? 'Data kebun berhasil diperbarui.' : 'Data kebun berhasil disimpan.');
+      }
     } catch (err) {
       this.showToast('Gagal menyimpan data kebun: ' + getUserFacingError(err), 'error');
     }
@@ -2487,15 +2741,33 @@ const App = {
   populateHardwareLokasiDropdown(selectedLokasi = '') {
     const select = document.getElementById('hardware-lokasi');
     if (!select) return;
-    const locations = this.getSelectableLocations();
+    const locations = this.getUnitScopedFormLocations();
     const normalizedSelected = this.normalizeLocationName(String(selectedLokasi || '').trim());
     select.innerHTML = this.buildGroupedLocationOptionsHtml(
       locations,
       '<option value="">Pilih Lokasi / Kebun...</option>',
       normalizedSelected,
-      true
+      !this.isUnitEditor()
     );
-    if (normalizedSelected) select.value = normalizedSelected;
+    if (normalizedSelected && (!this.isUnitEditor() || locations.some(l => l.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase()))) {
+      select.value = normalizedSelected;
+    }
+  },
+
+  populateNetworkLokasiDropdown(selectedLokasi = '') {
+    const select = document.getElementById('network-lokasi');
+    if (!select) return;
+    const locations = this.getUnitScopedFormLocations();
+    const normalizedSelected = this.normalizeLocationName(String(selectedLokasi || '').trim());
+    select.innerHTML = this.buildGroupedLocationOptionsHtml(
+      locations,
+      '<option value="">Pilih Lokasi / Kebun...</option>',
+      normalizedSelected,
+      !this.isUnitEditor()
+    );
+    if (normalizedSelected && (!this.isUnitEditor() || locations.some(l => l.nama_kebun.toLowerCase() === normalizedSelected.toLowerCase()))) {
+      select.value = normalizedSelected;
+    }
   },
 
   getHardwareAllocationType(item) {
@@ -2730,16 +3002,19 @@ const App = {
   },
 
   openHardwareModal(hardware = null) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const title = document.getElementById('modal-hardware-title');
     const form = document.getElementById('form-hardware');
     form.reset();
 
     this.populatePemegangDropdown(hardware ? hardware.pemegang : '');
     const allocationType = hardware ? this.getHardwareAllocationType(hardware) : 'individu';
+    const defaultNewLokasi = this.isUnitEditor()
+      ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
+      : (this.isITUser() && State.itSelectedUnit ? this.normalizeLocationName(State.itSelectedUnit) : '');
     const existingLokasi = hardware
       ? this.getHardwareLocation(hardware)
-      : (this.isITUser() && State.itSelectedUnit ? this.normalizeLocationName(State.itSelectedUnit) : '');
+      : defaultNewLokasi;
     this.populateHardwareLokasiDropdown(existingLokasi);
     document.getElementById('hardware-tipe-alokasi').value = allocationType;
     this.updateHardwareAllocationUI(allocationType);
@@ -2778,7 +3053,7 @@ const App = {
 
   async saveHardware(e) {
     e.preventDefault();
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('hardware-id').value;
     const rawMac = document.getElementById('hardware-mac').value.trim();
     const rawIp = document.getElementById('hardware-ip').value.trim();
@@ -2788,6 +3063,7 @@ const App = {
       this.showToast('Lokasi / Kebun wajib dipilih.', 'warning');
       return;
     }
+    if (!this.validateUnitEditorLocation(lokasi)) return;
     const pemegang = tipeAlokasi === 'kantor'
       ? 'Kantor'
       : document.getElementById('hardware-pemegang').value;
@@ -2842,7 +3118,7 @@ const App = {
   },
 
   async deleteHardware(id, kode) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalDelete()) return;
     if (!State.hardware.some(item => item.id === id)) {
       this.showToast('Perangkat hardware tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
       return;
@@ -3228,10 +3504,17 @@ const App = {
   },
 
   openNetworkModal(network = null) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const title = document.getElementById('modal-network-title');
     const form = document.getElementById('form-network');
     form.reset();
+
+    const defaultUnitLokasi = !network
+      ? (this.isUnitEditor()
+          ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
+          : (this.isITUser() && State.itSelectedUnit ? this.normalizeLocationName(State.itSelectedUnit) : ''))
+      : network.lokasi;
+    this.populateNetworkLokasiDropdown(defaultUnitLokasi);
 
     if (network) {
       title.textContent = 'Edit Network & Server';
@@ -3241,7 +3524,7 @@ const App = {
       document.getElementById('network-kategori').value = network.kategori;
       document.getElementById('network-ip').value = network.ip === '-' ? '' : (network.ip || '');
       document.getElementById('network-mac').value = network.mac === '-' ? '' : (network.mac || '');
-      document.getElementById('network-lokasi').value = network.lokasi;
+      document.getElementById('network-lokasi').value = this.normalizeLocationName(network.lokasi);
       document.getElementById('network-status').value = network.status;
     } else {
       title.textContent = 'Tambah Network & Server';
@@ -3252,10 +3535,16 @@ const App = {
 
   async saveNetwork(e) {
     e.preventDefault();
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('network-id').value;
     const rawIp = document.getElementById('network-ip').value.trim();
     const rawMac = document.getElementById('network-mac').value.trim();
+    const lokasi = this.normalizeLocationName(document.getElementById('network-lokasi').value);
+    if (!lokasi) {
+      this.showToast('Lokasi / Kebun wajib dipilih.', 'warning');
+      return;
+    }
+    if (!this.validateUnitEditorLocation(lokasi)) return;
 
     const payload = {
       kode: document.getElementById('network-kode').value.trim(),
@@ -3263,7 +3552,7 @@ const App = {
       kategori: document.getElementById('network-kategori').value,
       ip: rawIp === '' ? '-' : rawIp,
       mac: rawMac === '' ? '-' : rawMac,
-      lokasi: document.getElementById('network-lokasi').value.trim(),
+      lokasi,
       status: document.getElementById('network-status').value,
       updatedAt: serverTimestamp()
     };
@@ -3300,7 +3589,7 @@ const App = {
   },
 
   async deleteNetwork(id, kode) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalDelete()) return;
     if (!State.network.some(item => item.id === id)) {
       this.showToast('Perangkat jaringan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
       return;
@@ -3536,7 +3825,7 @@ const App = {
   },
 
   openKendaraanModal(kendaraan = null) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const form = document.getElementById('form-kendaraan');
     form.reset();
     this.populateKendaraanPemegangDropdown(kendaraan ? kendaraan.pemegang : '');
@@ -3555,19 +3844,23 @@ const App = {
 
   async saveKendaraan(e) {
     e.preventDefault();
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('kendaraan-id').value;
     const pemegangKendaraan = document.getElementById('kendaraan-pemegang').value;
     const empKendaraan = State.karyawan.find(k =>
       String(k.nama || '').trim().toLowerCase() === String(pemegangKendaraan || '').trim().toLowerCase()
     );
+    const lokasiKendaraan = empKendaraan && empKendaraan.lokasi
+      ? this.normalizeLocationName(empKendaraan.lokasi)
+      : '';
+    if (!this.validateUnitEditorLocation(lokasiKendaraan)) return;
     const payload = {
       no_polisi: document.getElementById('kendaraan-no-polisi').value.trim().toUpperCase(),
       jenis: document.getElementById('kendaraan-jenis').value,
       merk_tipe: document.getElementById('kendaraan-merk-tipe').value.trim(),
       tahun: Number(document.getElementById('kendaraan-tahun').value),
       pemegang: pemegangKendaraan,
-      lokasi: empKendaraan && empKendaraan.lokasi ? String(empKendaraan.lokasi).trim() : '',
+      lokasi: lokasiKendaraan,
       jatuh_tempo_stnk: document.getElementById('kendaraan-jatuh-tempo').value,
       kondisi: document.getElementById('kendaraan-kondisi').value,
       updatedAt: serverTimestamp()
@@ -3590,7 +3883,7 @@ const App = {
   },
 
   async deleteKendaraan(id) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalDelete()) return;
     const item = State.kendaraan.find(kendaraan => kendaraan.id === id);
     if (!item) {
       this.showToast('Data kendaraan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
@@ -3661,7 +3954,7 @@ const App = {
   },
 
   openKehadiranModal(kehadiran = null) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const form = document.getElementById('form-kehadiran');
     form.reset();
     this.populateKehadiranKaryawanDropdown(
@@ -3682,18 +3975,22 @@ const App = {
 
   async saveKehadiran(e) {
     e.preventDefault();
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('kehadiran-id').value;
     const employeeSelect = document.getElementById('kehadiran-karyawan');
     const selectedEmployee = employeeSelect.options[employeeSelect.selectedIndex];
     const status = document.getElementById('kehadiran-status').value;
     const empKehadiran = State.karyawan.find(k => k.id === employeeSelect.value);
+    const lokasiKehadiran = empKehadiran && empKehadiran.lokasi
+      ? this.normalizeLocationName(empKehadiran.lokasi)
+      : '';
+    if (!this.validateUnitEditorLocation(lokasiKehadiran)) return;
     const payload = {
       tanggal: document.getElementById('kehadiran-tanggal').value,
       karyawan_id: employeeSelect.value,
       nama_karyawan: selectedEmployee.dataset.name || '',
       nik_karyawan: selectedEmployee.dataset.nik || '',
-      lokasi: empKehadiran && empKehadiran.lokasi ? String(empKehadiran.lokasi).trim() : '',
+      lokasi: lokasiKehadiran,
       status,
       jam_masuk: status === 'Hadir' ? document.getElementById('kehadiran-jam-masuk').value : '',
       keterangan: document.getElementById('kehadiran-keterangan').value.trim(),
@@ -3721,7 +4018,7 @@ const App = {
   },
 
   async deleteKehadiran(id) {
-    if (!this.requireManager()) return;
+    if (!this.requireOperationalDelete()) return;
     const item = State.kehadiran.find(kehadiran => kehadiran.id === id);
     if (!item) {
       this.showToast('Catatan kehadiran tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
