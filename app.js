@@ -55,18 +55,20 @@ const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp);
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL];
-const DEFAULT_EDIT_EMAILS = ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id'];
+const DEFAULT_EDIT_EMAILS = ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elfis@agrinas.co.id'];
 const DEFAULT_USER_ROLES = {
   'admin@agrinas.co.id': 'Admin Agrinas',
   'pimpinan@agrinas.co.id': 'Pimpinan',
   'hrd@agrinas.co.id': 'HRD',
-  'manajer@agrinas.co.id': 'Manajer IT'
+  'manajer@agrinas.co.id': 'Manajer IT',
+  'elfis@agrinas.co.id': 'Koordinator'
 };
 const USER_PROFILE_BY_EMAIL = {
   'admin@agrinas.co.id': { name: 'Admin Agrinas', role: 'Admin Agrinas', initial: 'A' },
   'manajer@agrinas.co.id': { name: 'Manajer IT', role: 'Manajer IT', initial: 'M' },
   'pimpinan@agrinas.co.id': { name: 'Pimpinan', role: 'Pimpinan', initial: 'P' },
   'hrd@agrinas.co.id': { name: 'HRD', role: 'HRD', initial: 'H' },
+  'elfis@agrinas.co.id': { name: 'Elfis Hendra', role: 'Koordinator', initial: 'E' },
   'kaunen@agrinas.co.id': { name: 'User Kaunen', role: 'User Kebun', initial: 'K' },
   'agung@agrinas.co.id': { name: 'Agung Setiawan', role: 'User Kebun', initial: 'A' },
   'deri@agrinas.co.id': { name: 'Deri Saputra', role: 'User Kebun', initial: 'D' },
@@ -79,6 +81,7 @@ const IT_ROLE_NAMES = new Set(['Admin Agrinas', 'IT / Admin IT']);
 const EDIT_ROLE_NAMES = new Set([
   'Pimpinan',
   'HRD',
+  'Koordinator',
   'Admin Produksi',
   'Admin Payroll',
   'Admin Tanaman',
@@ -107,6 +110,32 @@ const DEFAULT_KEBUN_EDIT_EMAILS = [
   'deri@agrinas.co.id',
   'agung@agrinas.co.id'
 ];
+const IT_SUPPORT_AREAS = [
+  {
+    id: 'area:kaunen',
+    label: 'Area Kaunen (Wirata 2, 3, Darmex, Kartiasa)',
+    shortLabel: 'Area Kaunen',
+    units: ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa']
+  },
+  {
+    id: 'area:faisal',
+    label: 'Area Faisal (KBL, BJI, Aset, Ledo)',
+    shortLabel: 'Area Faisal',
+    units: ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
+  },
+  {
+    id: 'area:deri',
+    label: 'Area Deri (CP 1–3, Wirata 1)',
+    shortLabel: 'Area Deri',
+    units: ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2']
+  },
+  {
+    id: 'area:agung',
+    label: 'Area Agung (WHS 1–3, Teluk Keramat, KMP, Interport)',
+    shortLabel: 'Area Agung',
+    units: ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport']
+  }
+];
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
 const IT_ONLY_VIEWS = ['jabatan', 'pengaturan'];
 const KEBUN_USER_HOME_VIEW = 'inventaris';
@@ -114,6 +143,8 @@ const ACCESS_DENIED_MESSAGE = 'Akses ditolak. Akun Anda belum terdaftar dalam da
 const DEFAULT_IT_SUPPORT_PHONE = '6282138098917';
 const AUDIT_SIGNATURE_ADMIN_KEY = 'agrinas.auditSignature.admin';
 const AUDIT_SIGNATURE_MANAGER_KEY = 'agrinas.auditSignature.manager';
+const AUDIT_SIGNATURE_ADMIN_ROLE_KEY = 'agrinas.auditSignature.adminRole';
+const AUDIT_SIGNATURE_MANAGER_ROLE_KEY = 'agrinas.auditSignature.managerRole';
 
 function getUserFacingError(error) {
   const message = error && typeof error.message === 'string'
@@ -378,6 +409,7 @@ const App = {
     document.getElementById('settings-email').value = email;
     document.getElementById('settings-password').value = '';
     this.updateRoleUI(user);
+    this.updateReportSignatureNames();
     this.renderAdminEmailList();
     this.renderEditEmailList();
     this.renderKebunUserList();
@@ -2818,6 +2850,29 @@ const App = {
     }
   },
 
+  getItSupportAreaById(value) {
+    const key = String(value || '').trim().toLowerCase();
+    if (!key.startsWith('area:')) return null;
+    return IT_SUPPORT_AREAS.find(area => area.id.toLowerCase() === key) || null;
+  },
+
+  matchesLocationFilter(locationValue, filterValue) {
+    const filterKey = String(filterValue || '').trim();
+    if (!filterKey || filterKey.toLowerCase() === 'all') return true;
+    const target = this.normalizeLocationName(locationValue).toLowerCase();
+    if (!target) return false;
+    const area = this.getItSupportAreaById(filterKey);
+    if (area) {
+      return area.units.some(u => this.normalizeLocationName(u).toLowerCase() === target);
+    }
+    return target === this.normalizeLocationName(filterKey).toLowerCase();
+  },
+
+  getLocationFilterDisplayLabel(filterValue) {
+    const area = this.getItSupportAreaById(filterValue);
+    return area ? area.shortLabel : filterValue;
+  },
+
   populateHardwareLocationFilter() {
     const select = document.getElementById('hardware-location-filter');
     if (!select) return;
@@ -2828,6 +2883,7 @@ const App = {
       return allKnown.find(l => l.nama_kebun.toLowerCase() === cleaned.toLowerCase()) || { nama_kebun: cleaned, kategori: '' };
     };
 
+    const canShowAreaGroups = State.assignedKebuns.length === 0 && !(this.isITUser() && State.itSelectedUnit);
     let rawLocations = [];
     if (State.assignedKebuns.length > 0) {
       const scopeNames = State.selectedUserUnit ? [State.selectedUserUnit] : State.assignedKebuns;
@@ -2850,13 +2906,20 @@ const App = {
       }
     });
 
-    if (this.hardwareLocationFilter !== 'all' && !seen.has(this.hardwareLocationFilter.toLowerCase())) {
+    const isSelectedArea = Boolean(canShowAreaGroups && this.getItSupportAreaById(this.hardwareLocationFilter));
+    if (this.hardwareLocationFilter !== 'all' && !isSelectedArea && !seen.has(this.hardwareLocationFilter.toLowerCase())) {
       this.hardwareLocationFilter = 'all';
     }
 
+    const areaOptgroupHtml = canShowAreaGroups
+      ? `<optgroup label="AREA IT SUPPORT">${IT_SUPPORT_AREAS.map(area =>
+          `<option value="${this.escape(area.id)}">${this.escape(area.label)}</option>`
+        ).join('')}</optgroup>`
+      : '';
+
     select.innerHTML = this.buildGroupedLocationOptionsHtml(
       uniqueLocations,
-      '<option value="all">Semua Lokasi</option>',
+      `<option value="all">Semua Lokasi</option>${areaOptgroupHtml}`,
       this.hardwareLocationFilter,
       false
     );
@@ -2881,9 +2944,12 @@ const App = {
   getStatusBarangBadge(statusBarang) {
     const val = String(statusBarang || '').trim();
     if (!val) return '<span style="color: var(--text-muted);">-</span>';
-    const cls = val.toLowerCase() === 'apn'
+    const lower = val.toLowerCase();
+    const cls = lower === 'apn'
       ? 'status-barang-badge--apn'
-      : (val.toLowerCase() === 'ex dpn' ? 'status-barang-badge--ex-dpn' : '');
+      : (lower === 'ex dpn'
+          ? 'status-barang-badge--ex-dpn'
+          : (lower === 'sewa' ? 'status-barang-badge--sewa' : ''));
     return `<span class="status-barang-badge ${cls}">${this.escape(val)}</span>`;
   },
 
@@ -2963,25 +3029,27 @@ const App = {
     `;
   },
 
-  renderHardwareTable() {
-    this.populateHardwareLocationFilter();
-    const tbody = document.getElementById('table-hardware-body');
+  getFilteredHardwareItems() {
     const keyword = this.globalKeyword.toLowerCase().trim();
-
-    const filtered = State.hardware.filter(item => {
+    return State.hardware.filter(item => {
       const matchFilter = this.hardwareFilter === 'all' ||
         this.getHardwareCategory(item).toLowerCase() === this.hardwareFilter.toLowerCase() ||
         (this.hardwareFilter === 'PC Desktop' && this.getHardwareCategory(item) === 'PC');
       const matchStatus = this.matchesAssetStatus(item.status, this.hardwareStatusFilter);
       const itemLokasi = this.normalizeLocationName(item.lokasi);
-      const matchLocation = this.hardwareLocationFilter === 'all' ||
-        itemLokasi.toLowerCase() === this.hardwareLocationFilter.toLowerCase();
+      const matchLocation = this.matchesLocationFilter(itemLokasi, this.hardwareLocationFilter);
       const matchSearch = [
         item.kode, item.jenis, item.merek, itemLokasi, item.status_barang, item.sn, item.mac, item.pemegang,
         item.prosesor, item.ram, item.penyimpanan, item.keterangan_teknis
       ].some(value => String(value || '').toLowerCase().includes(keyword));
       return matchFilter && matchStatus && matchLocation && matchSearch;
     });
+  },
+
+  renderHardwareTable() {
+    this.populateHardwareLocationFilter();
+    const tbody = document.getElementById('table-hardware-body');
+    const filtered = this.getFilteredHardwareItems();
 
     document.getElementById('showing-hardware').textContent = `Menampilkan ${filtered.length} dari ${State.hardware.length} barang`;
 
@@ -3194,6 +3262,7 @@ const App = {
       return;
     }
     const isMultiUnitUser = State.assignedKebuns.length > 1;
+    const canShowAreaGroups = State.assignedKebuns.length === 0 && !(this.isITUser() && State.itSelectedUnit);
     const locations = isMultiUnitUser
       ? State.assignedKebuns.map(name => {
           const found = this.getSelectableLocations().find(l => l.nama_kebun.toLowerCase() === name.toLowerCase());
@@ -3201,16 +3270,35 @@ const App = {
         })
       : this.getSelectableLocations();
     const names = locations.map(item => item.nama_kebun);
-    this.inventoryLocationFilter = this.normalizeLocationName(this.inventoryLocationFilter);
-    if (this.inventoryLocationFilter !== 'all' && !names.includes(this.inventoryLocationFilter)) {
-      this.inventoryLocationFilter = 'all';
+    const isSelectedArea = Boolean(canShowAreaGroups && this.getItSupportAreaById(this.inventoryLocationFilter));
+    if (!isSelectedArea) {
+      this.inventoryLocationFilter = this.normalizeLocationName(this.inventoryLocationFilter);
+      if (this.inventoryLocationFilter !== 'all' && !names.includes(this.inventoryLocationFilter)) {
+        this.inventoryLocationFilter = 'all';
+      }
     }
     const groups = this.groupLocationsByCategory(locations);
     const isExpanded = this.inventoryLocationListOpen;
     container.classList.toggle('is-open', isExpanded);
     const allLabel = isMultiUnitUser ? 'Semua Unit Saya' : 'All Unit';
-    const activeLabel = this.inventoryLocationFilter === 'all' ? allLabel : this.inventoryLocationFilter;
+    const activeLabel = this.inventoryLocationFilter === 'all'
+      ? allLabel
+      : this.getLocationFilterDisplayLabel(this.inventoryLocationFilter);
     const chevronSvg = '<svg class="inventory-dropdown-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>';
+    const areaGroupHtml = canShowAreaGroups
+      ? `
+          <div class="inventory-unit-group">
+            <span class="inventory-unit-group-label">AREA IT SUPPORT</span>
+            <div class="inventory-unit-group-options">
+              ${IT_SUPPORT_AREAS.map(area => {
+                const active = this.inventoryLocationFilter.toLowerCase() === area.id.toLowerCase();
+                return `<button type="button" class="inventory-dropdown-item${active ? ' active' : ''}"
+                  data-location="${this.escape(area.id)}" aria-pressed="${active}">${this.escape(area.label)}</button>`;
+              }).join('')}
+            </div>
+          </div>
+        `
+      : '';
     container.innerHTML = `
       <button type="button" class="inventory-dropdown-trigger" data-location-toggle aria-expanded="${isExpanded}" aria-controls="inventory-unit-options">
         <span class="inventory-dropdown-label">${this.escape(activeLabel)}</span>
@@ -3219,6 +3307,7 @@ const App = {
       <div class="inventory-dropdown-menu" id="inventory-unit-options"${isExpanded ? '' : ' hidden'}>
         <button type="button" class="inventory-dropdown-item${this.inventoryLocationFilter === 'all' ? ' active' : ''}"
           data-location="all" aria-pressed="${this.inventoryLocationFilter === 'all'}">${allLabel}</button>
+        ${areaGroupHtml}
         ${groups.map(({ group, items }) => `
           <div class="inventory-unit-group">
             <span class="inventory-unit-group-label">${this.escape(group)}</span>
@@ -3273,7 +3362,7 @@ const App = {
     const keyword = this.inventorySearchQuery.trim();
     const unitLabel = State.assignedKebun
       ? this.normalizeLocationName(State.assignedKebun)
-      : (this.inventoryLocationFilter !== 'all' ? this.inventoryLocationFilter : '');
+      : (this.inventoryLocationFilter !== 'all' ? this.getLocationFilterDisplayLabel(this.inventoryLocationFilter) : '');
     const catLabel = this.inventoryCategoryFilter !== 'all' ? this.inventoryCategoryFilter : '';
     const allocLabels = { individu: 'Berdasarkan PIC', kantor: 'INV Kantor' };
     const allocLabel = allocLabels[this.inventoryAllocationFilter] || '';
@@ -3319,8 +3408,7 @@ const App = {
       const itemAllocation = this.getHardwareAllocationType(item);
       const itemLocation = this.getHardwareLocation(item);
       const matchAllocation = allocationFilter === 'all' || itemAllocation === allocationFilter;
-      const matchLocation = locationFilter === 'all' ||
-        itemLocation.toLowerCase() === locationFilter;
+      const matchLocation = this.matchesLocationFilter(itemLocation, locationFilter);
       const matchCategory = category === 'all' || this.getHardwareCategory(item).toLowerCase() === category.toLowerCase();
       const searchable = [
         item.kode, item.jenis, item.merek, item.pemegang, itemLocation,
@@ -3375,7 +3463,7 @@ const App = {
     const norm = value => String(value || '').trim().toLowerCase();
 
     const rows = State.karyawan
-      .filter(emp => locationFilter === 'all' || norm(this.normalizeLocationName(emp.lokasi)) === locationFilter)
+      .filter(emp => this.matchesLocationFilter(emp.lokasi, locationFilter))
       .map(emp => {
         const empName = norm(emp.nama);
         const empAssets = State.hardware.filter(item => {
@@ -3504,6 +3592,15 @@ const App = {
     if (detailStatusBarangEl) {
       detailStatusBarangEl.innerHTML = this.getStatusBarangBadge(item.status_barang);
     }
+    const hideSpecs = this.isNonComputerHardwareCategory(item.jenis);
+    [
+      'inventory-detail-processor-group',
+      'inventory-detail-ram-group',
+      'inventory-detail-storage-group'
+    ].forEach(groupId => {
+      const el = document.getElementById(groupId);
+      if (el) el.style.display = hideSpecs ? 'none' : '';
+    });
     document.getElementById('btn-inventory-detail-qr').dataset.assetId = item.id;
     this.openModal('modal-inventaris-detail');
   },
@@ -4206,8 +4303,9 @@ const App = {
   },
 
   exportHardwareCSV() {
+    const items = this.getFilteredHardwareItems();
     let csv = 'Kode Aset,Jenis Perangkat,Merek & Tipe,Lokasi / Kebun,Status Barang,Serial Number,MAC Address,Pemegang,Kondisi,Tahun Perolehan,Prosesor,RAM,Penyimpanan (HDD / SSD),Keterangan Teknis\n';
-    State.hardware.forEach(h => {
+    items.forEach(h => {
       csv += [
         h.kode, this.getHardwareCategory(h), h.merek, this.normalizeLocationName(h.lokasi) || '-',
         h.status_barang || '-', h.sn, h.mac || '-', h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
@@ -4223,7 +4321,8 @@ const App = {
       return;
     }
 
-    const rows = State.hardware.map((h, idx) => ({
+    const items = this.getFilteredHardwareItems();
+    const rows = items.map((h, idx) => ({
       No: idx + 1,
       'Kode Aset': h.kode || '-',
       'Jenis Barang': this.getHardwareCategory(h) || '-',
@@ -4252,7 +4351,10 @@ const App = {
     ];
     window.XLSX.utils.book_append_sheet(wb, ws, 'Master Barang');
 
-    const activeUnit = State.selectedUserUnit || State.itSelectedUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : '');
+    const filterLabel = this.hardwareLocationFilter !== 'all'
+      ? this.getLocationFilterDisplayLabel(this.hardwareLocationFilter)
+      : '';
+    const activeUnit = filterLabel || State.selectedUserUnit || State.itSelectedUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : '');
     const unitSlug = activeUnit ? `_${activeUnit.replace(/\s+/g, '_')}` : '';
     const dateStr = this.getTodayDate();
     window.XLSX.writeFile(wb, `Master_Barang_Agrinas${unitSlug}_${dateStr}.xlsx`);
@@ -4304,6 +4406,7 @@ const App = {
         'MAC Address': h.mac || '-',
         'Penanggung Jawab / Lokasi': h.pemegang || this.getHardwareLocation(h) || '-',
         'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '-',
+        'Status Barang': h.status_barang || '-',
         Kondisi: h.status || '-'
       });
     });
@@ -4319,6 +4422,7 @@ const App = {
         'MAC Address': n.mac || '-',
         'Penanggung Jawab / Lokasi': n.lokasi || '-',
         'Lokasi / Kebun': this.normalizeLocationName(n.lokasi) || '-',
+        'Status Barang': '-',
         Kondisi: n.status || '-'
       });
     });
@@ -4363,17 +4467,17 @@ const App = {
   },
 
   exportAuditCSV() {
-    let csv = 'Kode Aset,Kategori,Nama Perangkat,Serial Number,IP Address,MAC Address,Penanggung Jawab / Lokasi,Lokasi / Kebun,Status\n';
+    let csv = 'Kode Aset,Kategori,Nama Perangkat,Serial Number,IP Address,MAC Address,Penanggung Jawab / Lokasi,Lokasi / Kebun,Status Barang,Status\n';
     State.hardware.forEach(h => {
       csv += [
         h.kode, 'Master Barang', `${this.getHardwareCategory(h)} - ${h.merek}`,
-        h.sn, h.ip || '-', h.mac || '-', h.pemegang, this.normalizeLocationName(h.lokasi) || '-', h.status
+        h.sn, h.ip || '-', h.mac || '-', h.pemegang, this.normalizeLocationName(h.lokasi) || '-', h.status_barang || '-', h.status
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
     State.network.forEach(n => {
       csv += [
         n.kode, 'Network & Server', `${n.kategori} - ${n.nama}`,
-        '-', n.ip || '-', n.mac || '-', n.lokasi, this.normalizeLocationName(n.lokasi) || '-', n.status
+        '-', n.ip || '-', n.mac || '-', n.lokasi, this.normalizeLocationName(n.lokasi) || '-', '-', n.status
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
     csv += '\n\nData Karyawan & Inventaris IT\n';
@@ -4988,17 +5092,49 @@ const App = {
   },
 
   // --- HELPERS ---
-  loadAuditSignatureSettings() {
-    const adminInput = document.getElementById('audit-signature-admin');
-    const managerInput = document.getElementById('audit-signature-manager');
+  getAuditSignatureValues() {
+    const headerNameEl = document.getElementById('header-user-name');
+    const headerRoleEl = document.getElementById('header-user-role');
+    const defaultAdminName = headerNameEl && headerNameEl.textContent.trim()
+      ? headerNameEl.textContent.trim()
+      : '-';
+    const defaultAdminRole = headerRoleEl && headerRoleEl.textContent.trim()
+      ? headerRoleEl.textContent.trim()
+      : 'Admin IT';
+    let savedAdminName = '';
+    let savedManagerName = '';
+    let savedAdminRole = '';
+    let savedManagerRole = '';
     try {
-      adminInput.value = localStorage.getItem(AUDIT_SIGNATURE_ADMIN_KEY) || 'Dhimas Rizky Arrasy';
-      managerInput.value = localStorage.getItem(AUDIT_SIGNATURE_MANAGER_KEY) || '';
+      savedAdminName = (localStorage.getItem(AUDIT_SIGNATURE_ADMIN_KEY) || '').trim();
+      savedManagerName = (localStorage.getItem(AUDIT_SIGNATURE_MANAGER_KEY) || '').trim();
+      savedAdminRole = (localStorage.getItem(AUDIT_SIGNATURE_ADMIN_ROLE_KEY) || '').trim();
+      savedManagerRole = (localStorage.getItem(AUDIT_SIGNATURE_MANAGER_ROLE_KEY) || '').trim();
     } catch (error) {
-      console.error('Gagal membaca nama penanda tangan dari localStorage:', error);
-      adminInput.value = 'Dhimas Rizky Arrasy';
-      managerInput.value = '';
+      console.error('Gagal membaca penanda tangan dari localStorage:', error);
     }
+    return {
+      adminRole: savedAdminRole || defaultAdminRole,
+      adminName: savedAdminName || defaultAdminName,
+      managerRole: savedManagerRole || 'Manajer IT / Pimpinan',
+      managerName: savedManagerName || '-',
+      rawAdminRole: savedAdminRole,
+      rawAdminName: savedAdminName,
+      rawManagerRole: savedManagerRole,
+      rawManagerName: savedManagerName
+    };
+  },
+
+  loadAuditSignatureSettings() {
+    const vals = this.getAuditSignatureValues();
+    const adminRoleInput = document.getElementById('audit-signature-admin-role');
+    const adminInput = document.getElementById('audit-signature-admin');
+    const managerRoleInput = document.getElementById('audit-signature-manager-role');
+    const managerInput = document.getElementById('audit-signature-manager');
+    if (adminRoleInput) adminRoleInput.value = vals.rawAdminRole;
+    if (adminInput) adminInput.value = vals.rawAdminName;
+    if (managerRoleInput) managerRoleInput.value = vals.rawManagerRole;
+    if (managerInput) managerInput.value = vals.rawManagerName;
     this.updateReportSignatureNames();
   },
 
@@ -5058,35 +5194,71 @@ const App = {
     }
   },
 
-  saveAuditSignatures(e) {
-    e.preventDefault();
-    const adminName = document.getElementById('audit-signature-admin').value.trim();
-    const managerName = document.getElementById('audit-signature-manager').value.trim();
-    if (!adminName || !managerName) {
-      this.showToast('Nama pembuat laporan dan nama mentor wajib diisi.', 'warning');
-      return;
-    }
-
+  persistAuditSignatures({ adminRole, adminName, managerRole, managerName }) {
     try {
-      localStorage.setItem(AUDIT_SIGNATURE_ADMIN_KEY, adminName);
-      localStorage.setItem(AUDIT_SIGNATURE_MANAGER_KEY, managerName);
-      this.updateReportSignatureNames();
-      this.showToast('Nama penanda tangan laporan audit berhasil disimpan.');
+      const setOrRemove = (key, value) => {
+        const cleaned = String(value || '').trim();
+        if (cleaned) localStorage.setItem(key, cleaned);
+        else localStorage.removeItem(key);
+      };
+      setOrRemove(AUDIT_SIGNATURE_ADMIN_ROLE_KEY, adminRole);
+      setOrRemove(AUDIT_SIGNATURE_ADMIN_KEY, adminName);
+      setOrRemove(AUDIT_SIGNATURE_MANAGER_ROLE_KEY, managerRole);
+      setOrRemove(AUDIT_SIGNATURE_MANAGER_KEY, managerName);
+      this.loadAuditSignatureSettings();
+      this.showToast('Penanda tangan laporan audit berhasil disimpan.');
+      return true;
     } catch (error) {
-      console.error('Gagal menyimpan nama penanda tangan laporan:', error);
-      this.showToast('Nama penanda tangan tidak dapat disimpan di browser ini.', 'error');
+      console.error('Gagal menyimpan penanda tangan laporan:', error);
+      this.showToast('Penanda tangan tidak dapat disimpan di browser ini.', 'error');
+      return false;
     }
   },
 
+  saveAuditSignatures(e) {
+    e.preventDefault();
+    this.persistAuditSignatures({
+      adminRole: document.getElementById('audit-signature-admin-role')?.value || '',
+      adminName: document.getElementById('audit-signature-admin')?.value || '',
+      managerRole: document.getElementById('audit-signature-manager-role')?.value || '',
+      managerName: document.getElementById('audit-signature-manager')?.value || ''
+    });
+  },
+
+  openAuditSignatureModal() {
+    const vals = this.getAuditSignatureValues();
+    const adminRoleEl = document.getElementById('modal-sign-admin-role');
+    const adminNameEl = document.getElementById('modal-sign-admin-name');
+    const managerRoleEl = document.getElementById('modal-sign-manager-role');
+    const managerNameEl = document.getElementById('modal-sign-manager-name');
+    if (adminRoleEl) adminRoleEl.value = vals.adminRole;
+    if (adminNameEl) adminNameEl.value = vals.adminName === '-' ? '' : vals.adminName;
+    if (managerRoleEl) managerRoleEl.value = vals.managerRole;
+    if (managerNameEl) managerNameEl.value = vals.managerName === '-' ? '' : vals.managerName;
+    this.openModal('modal-audit-signatures');
+  },
+
+  saveAuditSignatureModal(e) {
+    e.preventDefault();
+    const ok = this.persistAuditSignatures({
+      adminRole: document.getElementById('modal-sign-admin-role')?.value || '',
+      adminName: document.getElementById('modal-sign-admin-name')?.value || '',
+      managerRole: document.getElementById('modal-sign-manager-role')?.value || '',
+      managerName: document.getElementById('modal-sign-manager-name')?.value || ''
+    });
+    if (ok) this.closeModal('modal-audit-signatures');
+  },
+
   updateReportSignatureNames() {
-    const adminInput = document.getElementById('audit-signature-admin');
-    const managerInput = document.getElementById('audit-signature-manager');
-    const adminName = adminInput && adminInput.value.trim()
-      ? adminInput.value.trim()
-      : 'Dhimas Rizky Arrasy';
-    const managerName = managerInput ? managerInput.value.trim() : '';
-    document.getElementById('sign-admin-name').textContent = adminName;
-    document.getElementById('sign-manager-name').textContent = managerName;
+    const vals = this.getAuditSignatureValues();
+    const adminRoleEl = document.getElementById('sign-admin-role');
+    const adminNameEl = document.getElementById('sign-admin-name');
+    const managerRoleEl = document.getElementById('sign-manager-role');
+    const managerNameEl = document.getElementById('sign-manager-name');
+    if (adminRoleEl) adminRoleEl.textContent = vals.adminRole;
+    if (adminNameEl) adminNameEl.textContent = vals.adminName;
+    if (managerRoleEl) managerRoleEl.textContent = vals.managerRole;
+    if (managerNameEl) managerNameEl.textContent = vals.managerName;
   },
 
   async logActivity(action, collectionName, itemName) {
@@ -5716,6 +5888,8 @@ const App = {
     document.getElementById('avatar-preview-circle').addEventListener('click', () => this.openAvatarLightbox());
     document.getElementById('info-modal-avatar').addEventListener('click', () => this.openAvatarLightbox(State.userPhotoData));
     document.getElementById('form-audit-signatures').addEventListener('submit', (e) => this.saveAuditSignatures(e));
+    document.getElementById('btn-edit-audit-signatures').addEventListener('click', () => this.openAuditSignatureModal());
+    document.getElementById('form-audit-signatures-modal').addEventListener('submit', (e) => this.saveAuditSignatureModal(e));
     document.getElementById('form-it-support-settings').addEventListener('submit', (e) => this.saveItSupportSettings(e));
     document.getElementById('btn-print-qr').addEventListener('click', () => this.printQrLabel());
     document.getElementById('btn-inventory-detail-qr').addEventListener('click', () => {

@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://invitcro6.my.id/img/logo-agrinas.png">
   <link rel="icon" type="image/png" href="img/logo-agrinas.png">
   <link rel="apple-touch-icon" href="img/logo-agrinas.png">
-  <link rel="stylesheet" href="css/style.css?v=20261209">
+  <link rel="stylesheet" href="css/style.css?v=20261209-4">
 </head>
 <body>
 
@@ -952,18 +952,22 @@
           </div>
         </section>
 
+        <div class="audit-signature-toolbar no-print">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-edit-audit-signatures">Ubah Penandatangan</button>
+        </div>
+
         <div class="print-signature report-signature">
           <div class="signature-box">
             <p>Dibuat oleh,</p>
-            <p><strong>Admin IT / Mahasiswa PKL</strong></p>
+            <p><strong id="sign-admin-role">Admin IT</strong></p>
             <div class="signature-space"></div>
-            <p class="signature-name" id="sign-admin-name"></p>
+            <p class="signature-name" id="sign-admin-name">-</p>
           </div>
           <div class="signature-box">
             <p>Diketahui oleh,</p>
-            <p><strong>Pembimbing Lapangan / Mentor IT</strong></p>
+            <p><strong id="sign-manager-role">Manajer IT / Pimpinan</strong></p>
             <div class="signature-space"></div>
-            <p class="signature-name" id="sign-manager-name"></p>
+            <p class="signature-name" id="sign-manager-name">-</p>
           </div>
         </div>
       </div>
@@ -1023,17 +1027,25 @@
 
           <div class="settings-card">
             <h3>Pengaturan Penanda Tangan Laporan Audit</h3>
-            <p class="settings-desc">Nama ini akan tampil pada kolom tanda tangan laporan audit dan tersimpan di browser ini.</p>
+            <p class="settings-desc">Jabatan dan nama ini akan tampil pada kolom tanda tangan laporan audit dan tersimpan di browser ini.</p>
             <form id="form-audit-signatures">
               <div class="form-group" style="margin-bottom: 12px;">
-                <label for="audit-signature-admin">Nama Pembuat Laporan (Admin IT / Mahasiswa PKL)</label>
-                <input type="text" id="audit-signature-admin" value="Dhimas Rizky Arrasy" required>
+                <label for="audit-signature-admin-role">Jabatan Pembuat Laporan (Dibuat oleh)</label>
+                <input type="text" id="audit-signature-admin-role" placeholder="Default mengikuti role akun login">
+              </div>
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label for="audit-signature-admin">Nama Pembuat Laporan (Dibuat oleh)</label>
+                <input type="text" id="audit-signature-admin" placeholder="Default mengikuti nama akun login">
+              </div>
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label for="audit-signature-manager-role">Jabatan Pengetahui (Diketahui oleh)</label>
+                <input type="text" id="audit-signature-manager-role" placeholder="Contoh: Manajer IT / Pimpinan">
               </div>
               <div class="form-group" style="margin-bottom: 16px;">
-                <label for="audit-signature-manager">Nama Pembimbing Lapangan / Mentor IT</label>
-                <input type="text" id="audit-signature-manager" placeholder="Masukkan nama pembimbing atau mentor" required>
+                <label for="audit-signature-manager">Nama Pengetahui (Diketahui oleh)</label>
+                <input type="text" id="audit-signature-manager" placeholder="Masukkan nama pimpinan atau manajer">
               </div>
-              <button type="submit" class="btn btn-primary">Simpan Nama Penanda Tangan</button>
+              <button type="submit" class="btn btn-primary">Simpan Penanda Tangan</button>
             </form>
           </div>
 
@@ -1337,6 +1349,7 @@
                 <option value="">Pilih Status Barang...</option>
                 <option value="Ex DPN">Ex DPN</option>
                 <option value="APN">APN</option>
+                <option value="Sewa">Sewa</option>
               </select>
             </div>
             <div class="form-group">
@@ -1753,15 +1766,15 @@
             <span>Tahun Perolehan</span>
             <strong id="inventory-detail-year">-</strong>
           </div>
-          <div class="inventory-detail-item">
+          <div class="inventory-detail-item" id="inventory-detail-processor-group">
             <span>Prosesor</span>
             <strong id="inventory-detail-processor">-</strong>
           </div>
-          <div class="inventory-detail-item">
+          <div class="inventory-detail-item" id="inventory-detail-ram-group">
             <span>RAM</span>
             <strong id="inventory-detail-ram">-</strong>
           </div>
-          <div class="inventory-detail-item">
+          <div class="inventory-detail-item" id="inventory-detail-storage-group">
             <span>Tipe Penyimpanan (SSD / SD Card)</span>
             <strong id="inventory-detail-storage">-</strong>
           </div>
@@ -1931,9 +1944,45 @@
     </div>
   </div>
 
+  <!-- MODAL: UBAH PENANDATANGAN LAPORAN AUDIT -->
+  <div id="modal-audit-signatures" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>Ubah Penandatangan Laporan Audit</h3>
+        <button type="button" class="modal-close" data-close="modal-audit-signatures" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-audit-signatures-modal">
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-group col-span-2">
+              <label for="modal-sign-admin-role">Jabatan — Dibuat oleh</label>
+              <input type="text" id="modal-sign-admin-role" placeholder="Contoh: Admin IT / Koordinator">
+            </div>
+            <div class="form-group col-span-2">
+              <label for="modal-sign-admin-name">Nama — Dibuat oleh</label>
+              <input type="text" id="modal-sign-admin-name" placeholder="Kosongkan untuk memakai nama akun login">
+            </div>
+            <div class="form-group col-span-2">
+              <label for="modal-sign-manager-role">Jabatan — Diketahui oleh</label>
+              <input type="text" id="modal-sign-manager-role" placeholder="Contoh: Manajer IT / Pimpinan">
+            </div>
+            <div class="form-group col-span-2">
+              <label for="modal-sign-manager-name">Nama — Diketahui oleh</label>
+              <input type="text" id="modal-sign-manager-name" placeholder="Masukkan nama pimpinan / manajer (atau kosongkan)">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-audit-signatures">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Penandatangan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- SCRIPT LOGIKA APLIKASI (ES MODULE UNTUK FIREBASE SDK) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261209"></script>
+  <script type="module" src="app.js?v=20261209-4"></script></script>
 </body>
 </html>
