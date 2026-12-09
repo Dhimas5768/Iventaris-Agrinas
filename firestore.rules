@@ -9,75 +9,52 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
-    function rolesExists() {
-      return exists(/databases/$(database)/documents/settings/roles);
+    // Ambil dokumen settings/roles MAKSIMAL 1 KALI per evaluasi rule menggunakan let binding
+    // (Mencegah terlampauinya batas 10 panggilan get()/exists() per single-document write di Firestore)
+    function fetchRolesMap() {
+      let snap = get(/databases/$(database)/documents/settings/roles);
+      return (snap != null && snap.data != null) ? snap.data : {};
     }
 
-    function rolesDoc() {
-      return get(/databases/$(database)/documents/settings/roles).data;
-    }
-
-    function userRoleName() {
-      return (rolesExists() && 'userRoles' in rolesDoc() && rolesDoc().userRoles is map && userEmail() in rolesDoc().userRoles)
-        ? rolesDoc().userRoles[userEmail()]
+    function roleNameFromMap(roles, email) {
+      return ('userRoles' in roles && roles.userRoles is map && email in roles.userRoles)
+        ? roles.userRoles[email]
         : '';
     }
 
-    // 1. Super Admin / Khusus IT
-    function isIT() {
-      return isSignedIn() && (
-        userEmail() == 'admin@agrinas.co.id' ||
-        (rolesExists() && 'itEmails' in rolesDoc() && rolesDoc().itEmails is list && userEmail() in rolesDoc().itEmails) ||
-        (rolesExists() && 'adminEmails' in rolesDoc() && rolesDoc().adminEmails is list && userEmail() in rolesDoc().adminEmails) ||
-        userRoleName() in ['Admin Agrinas', 'IT / Admin IT']
-      );
+    function isITFromMap(roles, email) {
+      return email == 'admin@agrinas.co.id'
+        || ('itEmails' in roles && roles.itEmails is list && email in roles.itEmails)
+        || ('adminEmails' in roles && roles.adminEmails is list && email in roles.adminEmails)
+        || roleNameFromMap(roles, email) in ['Admin Agrinas', 'IT / Admin IT'];
     }
 
-    // 2. Pengelola / Level Edit Penuh (Semua Unit)
-    function isEditRole() {
-      return isSignedIn() && (
-        isIT() ||
-        userEmail() in ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elvis@agrinas.co.id'] ||
-        (rolesExists() && 'editEmails' in rolesDoc() && rolesDoc().editEmails is list && userEmail() in rolesDoc().editEmails) ||
-        userRoleName() in [
+    function isEditFromMap(roles, email) {
+      return isITFromMap(roles, email)
+        || email in ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elvis@agrinas.co.id']
+        || ('editEmails' in roles && roles.editEmails is list && email in roles.editEmails)
+        || roleNameFromMap(roles, email) in [
           'Pimpinan', 'HRD', 'Manajer IT', 'Koordinator', 'Admin Produksi', 'Admin Payroll', 'Admin Tanaman',
           'Asisten Keuangan', 'Asisten Keuangan PKS', 'Manager Unit Pabrik', 'Distrik Manager', 'Asset Keuangan'
-        ]
-      );
+        ];
     }
 
-    // 3. Daftar Unit Bawaan User Kebun / Wilayah
-    function defaultKebuns() {
-      return userEmail() == 'kaunen@agrinas.co.id'
+    function defaultKebunsForEmail(email) {
+      return email == 'kaunen@agrinas.co.id'
           ? ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa']
-        : userEmail() == 'agung@agrinas.co.id'
+        : email == 'agung@agrinas.co.id'
           ? ['WHS 1', 'WHS 2', 'WHS 3', 'PKS WHS', 'Teluk Keramat', 'KMP', 'Gudang Interport']
-        : userEmail() == 'deri@agrinas.co.id'
+        : email == 'deri@agrinas.co.id'
           ? ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2']
-        : userEmail() == 'faisal@agrinas.co.id'
+        : email == 'faisal@agrinas.co.id'
           ? ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
-        : userEmail() == 'ledo1@agrinas.co.id' ? ['Ledo 1']
-        : userEmail() == 'ledo2@agrinas.co.id' ? ['Ledo 2']
-        : userEmail() == 'ledo3@agrinas.co.id' ? ['Ledo 3']
-        : userEmail() == 'ledo4@agrinas.co.id' ? ['Ledo 4']
-        : userEmail() == 'pks@agrinas.co.id'
+        : email == 'ledo1@agrinas.co.id' ? ['Ledo 1']
+        : email == 'ledo2@agrinas.co.id' ? ['Ledo 2']
+        : email == 'ledo3@agrinas.co.id' ? ['Ledo 3']
+        : email == 'ledo4@agrinas.co.id' ? ['Ledo 4']
+        : email == 'pks@agrinas.co.id'
           ? ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS WHS', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo']
         : [];
-    }
-
-    function hasFirestoreKebunEntry() {
-      return rolesExists()
-        && 'kebunUsers' in rolesDoc()
-        && rolesDoc().kebunUsers is map
-        && userEmail() in rolesDoc().kebunUsers;
-    }
-
-    function rawFirestoreKebunList() {
-      return rolesDoc().kebunUsers[userEmail()] is list
-        ? rolesDoc().kebunUsers[userEmail()]
-        : (rolesDoc().kebunUsers[userEmail()] is string && rolesDoc().kebunUsers[userEmail()] != ''
-            ? [rolesDoc().kebunUsers[userEmail()]]
-            : []);
     }
 
     function withLegacyNormalizedKebuns(units) {
@@ -86,33 +63,107 @@ service cloud.firestore {
         : units;
     }
 
-    function assignedKebuns() {
-      return !isSignedIn() ? []
-        : hasFirestoreKebunEntry()
-          ? withLegacyNormalizedKebuns(
-              userEmail() == 'pks@agrinas.co.id'
-                ? rawFirestoreKebunList().concat(defaultKebuns())
-                : (userEmail() == 'agung@agrinas.co.id' && !('PKS WHS' in rawFirestoreKebunList())
-                    ? rawFirestoreKebunList().concat(['PKS WHS'])
-                    : rawFirestoreKebunList())
-            )
-          : defaultKebuns();
+    function assignedKebunsFromMap(roles, email) {
+      let hasEntry = ('kebunUsers' in roles) && (roles.kebunUsers is map) && (email in roles.kebunUsers);
+      let rawVal = hasEntry ? roles.kebunUsers[email] : null;
+      let rawList = hasEntry
+        ? (rawVal is list ? rawVal : (rawVal is string && rawVal != '' ? [rawVal] : []))
+        : [];
+      let merged = !hasEntry
+        ? defaultKebunsForEmail(email)
+        : (email == 'pks@agrinas.co.id'
+            ? rawList.concat(defaultKebunsForEmail(email))
+            : (email == 'agung@agrinas.co.id' && !('PKS WHS' in rawList)
+                ? rawList.concat(['PKS WHS'])
+                : rawList));
+      return withLegacyNormalizedKebuns(merged);
     }
 
-    function isKebunUser() {
-      return isSignedIn() && !isEditRole() && assignedKebuns().size() > 0;
+    function isUnitEditorFromMap(roles, email, editRole, kebuns) {
+      return !editRole
+        && kebuns.size() > 0
+        && (
+          email in ['faisal@agrinas.co.id', 'kaunen@agrinas.co.id', 'deri@agrinas.co.id', 'agung@agrinas.co.id'] ||
+          ('kebunEditEmails' in roles && roles.kebunEditEmails is list && email in roles.kebunEditEmails)
+        );
     }
 
-    // 4. User Kebun dengan Izin Tambah & Edit di Unit Miliknya (Faisal, Kaunen, Deri, Agung)
-    function isUnitEditor() {
-      return isKebunUser() && (
-        userEmail() in ['faisal@agrinas.co.id', 'kaunen@agrinas.co.id', 'deri@agrinas.co.id', 'agung@agrinas.co.id'] ||
-        (rolesExists() && 'kebunEditEmails' in rolesDoc() && rolesDoc().kebunEditEmails is list && userEmail() in rolesDoc().kebunEditEmails)
+    // Entry-point evaluasi tunggal (hanya 1x get() ke settings/roles)
+    function isIT() {
+      return isSignedIn() && (
+        userEmail() == 'admin@agrinas.co.id' ||
+        isITFromMap(fetchRolesMap(), userEmail())
       );
     }
 
-    function hasAssignedField(data, field) {
-      return (field in data) && (data[field] is string) && (data[field] in assignedKebuns());
+    function isEditRole() {
+      return isSignedIn() && (
+        userEmail() in ['admin@agrinas.co.id', 'pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elvis@agrinas.co.id'] ||
+        isEditFromMap(fetchRolesMap(), userEmail())
+      );
+    }
+
+    function canReadKebunDoc() {
+      let email = userEmail();
+      let roles = fetchRolesMap();
+      let editRole = isEditFromMap(roles, email);
+      let kebuns = assignedKebunsFromMap(roles, email);
+      return editRole || (
+        kebuns.size() > 0 &&
+        ('nama_kebun' in resource.data) &&
+        (resource.data.nama_kebun is string) &&
+        (resource.data.nama_kebun in kebuns)
+      );
+    }
+
+    function canReadOperationalDoc() {
+      let email = userEmail();
+      let roles = fetchRolesMap();
+      let editRole = isEditFromMap(roles, email);
+      let kebuns = assignedKebunsFromMap(roles, email);
+      return editRole || (
+        kebuns.size() > 0 &&
+        ('lokasi' in resource.data) &&
+        (resource.data.lokasi is string) &&
+        (resource.data.lokasi in kebuns)
+      );
+    }
+
+    function canCreateOperationalDoc() {
+      let email = userEmail();
+      let roles = fetchRolesMap();
+      let editRole = isEditFromMap(roles, email);
+      let kebuns = assignedKebunsFromMap(roles, email);
+      return editRole || (
+        isUnitEditorFromMap(roles, email, editRole, kebuns) &&
+        ('lokasi' in request.resource.data) &&
+        (request.resource.data.lokasi is string) &&
+        (request.resource.data.lokasi in kebuns)
+      );
+    }
+
+    function canUpdateOperationalDoc() {
+      let email = userEmail();
+      let roles = fetchRolesMap();
+      let editRole = isEditFromMap(roles, email);
+      let kebuns = assignedKebunsFromMap(roles, email);
+      return editRole || (
+        isUnitEditorFromMap(roles, email, editRole, kebuns) &&
+        ('lokasi' in resource.data) &&
+        (resource.data.lokasi is string) &&
+        (resource.data.lokasi in kebuns) &&
+        ('lokasi' in request.resource.data) &&
+        (request.resource.data.lokasi is string) &&
+        (request.resource.data.lokasi in kebuns)
+      );
+    }
+
+    function canCreateActivityLog() {
+      let email = userEmail();
+      let roles = fetchRolesMap();
+      let editRole = isEditFromMap(roles, email);
+      let kebuns = assignedKebunsFromMap(roles, email);
+      return editRole || isUnitEditorFromMap(roles, email, editRole, kebuns);
     }
 
     // Pengaturan (roles & IT support) -> hanya Khusus IT yang boleh ubah
@@ -129,32 +180,22 @@ service cloud.firestore {
 
     // Master Kebun
     match /kebun/{docId} {
-      allow read: if isEditRole() || (isKebunUser() && hasAssignedField(resource.data, 'nama_kebun'));
+      allow read: if isSignedIn() && canReadKebunDoc();
       allow write: if isEditRole();
     }
 
     // Data Operasional (Karyawan, Hardware, Network, Kendaraan, Kehadiran)
     match /{col}/{docId} {
-      allow read: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
-        isEditRole() || (isKebunUser() && hasAssignedField(resource.data, 'lokasi'))
-      );
-      allow create: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
-        isEditRole() || (isUnitEditor() && hasAssignedField(request.resource.data, 'lokasi'))
-      );
-      allow update: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
-        isEditRole() || (
-          isUnitEditor() &&
-          hasAssignedField(resource.data, 'lokasi') &&
-          hasAssignedField(request.resource.data, 'lokasi')
-        )
-      );
+      allow read: if isSignedIn() && col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && canReadOperationalDoc();
+      allow create: if isSignedIn() && col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && canCreateOperationalDoc();
+      allow update: if isSignedIn() && col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && canUpdateOperationalDoc();
       allow delete: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && isEditRole();
     }
 
     // Log Aktivitas (Unit Editor boleh mencatat log saat tambah/edit)
     match /activity_logs/{docId} {
       allow read: if isEditRole();
-      allow create: if isEditRole() || isUnitEditor();
+      allow create: if isSignedIn() && canCreateActivityLog();
       allow update, delete: if isIT();
     }
 

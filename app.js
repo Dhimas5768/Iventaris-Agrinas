@@ -2080,10 +2080,10 @@ const App = {
     if (karyawan) {
       title.textContent = 'Edit Master Karyawan';
       document.getElementById('karyawan-id').value = karyawan.id;
-      document.getElementById('karyawan-nik').value = karyawan.nik;
-      document.getElementById('karyawan-nama').value = karyawan.nama;
+      document.getElementById('karyawan-nik').value = karyawan.nik || '';
+      document.getElementById('karyawan-nama').value = karyawan.nama || '';
       document.getElementById('karyawan-departemen').value = karyawan.departemen || karyawan.divisi || '';
-      document.getElementById('karyawan-jabatan').value = karyawan.jabatan;
+      document.getElementById('karyawan-jabatan').value = String(karyawan.jabatan || '').trim();
       document.getElementById('karyawan-lokasi').value = this.normalizeLocationName(karyawan.lokasi) || '';
       document.getElementById('karyawan-status-karyawan').value =
         karyawan.status_karyawan || (karyawan.status_jabatan === 'Kontrak (PKWT)' ? 'Karyawan Kontrak (PKWT)' : '');
@@ -2106,8 +2106,19 @@ const App = {
     e.preventDefault();
     if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('karyawan-id').value;
-    const lokasi = this.normalizeLocationName(document.getElementById('karyawan-lokasi').value);
-    if (!this.validateUnitEditorLocation(lokasi)) return;
+    const oldItem = id
+      ? (State.karyawan.find(k => k.id === id) || Raw.karyawan.find(k => k.id === id) || null)
+      : null;
+    const selectedLokasi = this.normalizeLocationName(document.getElementById('karyawan-lokasi').value);
+    const lokasi = selectedLokasi || (oldItem ? this.normalizeLocationName(oldItem.lokasi) : '');
+    if (this.isUnitEditor()) {
+      if (!lokasi) {
+        this.showToast('Lokasi Kerja wajib dipilih sesuai unit wilayah Anda.', 'warning');
+        return;
+      }
+      if (!this.validateUnitEditorLocation(lokasi)) return;
+      if (oldItem && oldItem.lokasi && !this.validateUnitEditorLocation(oldItem.lokasi)) return;
+    }
     const payload = {
       nik: document.getElementById('karyawan-nik').value.trim(),
       nama: document.getElementById('karyawan-nama').value.trim(),
@@ -2132,26 +2143,48 @@ const App = {
       }
 
       if (id) {
-        const oldItem = State.karyawan.find(k => k.id === id);
         await updateDoc(doc(db, 'karyawan', id), payload);
         await this.logActivity('Edit', 'karyawan', `${payload.nama} (${payload.nik})`);
 
-        if (oldItem && oldItem.nama !== payload.nama) {
-          const affectedHw = State.hardware.filter(h => (h.pemegang || '').toLowerCase() === oldItem.nama.toLowerCase());
+        const oldNamaTrim = oldItem ? String(oldItem.nama || '').trim() : '';
+        if (oldNamaTrim && oldNamaTrim !== payload.nama) {
+          const isUnitEd = this.isUnitEditor();
+          const assignedSet = isUnitEd
+            ? new Set(this.getAssignedKebuns().map(u => this.normalizeLocationName(u).toLowerCase()))
+            : null;
+          const canCascadeDoc = record => {
+            if (!isUnitEd) return true;
+            const recLoc = this.normalizeLocationName(record && record.lokasi).toLowerCase();
+            return Boolean(recLoc && assignedSet.has(recLoc));
+          };
+          const oldNamaLower = oldNamaTrim.toLowerCase();
+
+          const affectedHw = State.hardware.filter(h =>
+            String(h.pemegang || '').trim().toLowerCase() === oldNamaLower && canCascadeDoc(h)
+          );
           for (const hw of affectedHw) {
-            await updateDoc(doc(db, 'hardware', hw.id), {
-              pemegang: payload.nama,
-              updatedAt: serverTimestamp()
-            });
+            try {
+              await updateDoc(doc(db, 'hardware', hw.id), {
+                pemegang: payload.nama,
+                updatedAt: serverTimestamp()
+              });
+            } catch (cascadeErr) {
+              console.warn('Lewati sinkronisasi nama pemegang hardware:', hw.id, cascadeErr);
+            }
           }
+
           const affectedVehicles = State.kendaraan.filter(vehicle =>
-            (vehicle.pemegang || '').toLowerCase() === oldItem.nama.toLowerCase()
+            String(vehicle.pemegang || '').trim().toLowerCase() === oldNamaLower && canCascadeDoc(vehicle)
           );
           for (const vehicle of affectedVehicles) {
-            await updateDoc(doc(db, 'kendaraan', vehicle.id), {
-              pemegang: payload.nama,
-              updatedAt: serverTimestamp()
-            });
+            try {
+              await updateDoc(doc(db, 'kendaraan', vehicle.id), {
+                pemegang: payload.nama,
+                updatedAt: serverTimestamp()
+              });
+            } catch (cascadeErr) {
+              console.warn('Lewati sinkronisasi nama pemegang kendaraan:', vehicle.id, cascadeErr);
+            }
           }
         }
       } else {
