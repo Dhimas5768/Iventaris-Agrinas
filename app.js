@@ -4464,6 +4464,7 @@ const App = {
         ram: specs.ram,
         storage: specs.storage,
         pj: h.pemegang || this.getHardwareLocation(h) || '-',
+        statusBarang: this.normalizeImportedStatusBarang(h.status_barang) || '',
         status: h.status
       });
     });
@@ -4478,6 +4479,7 @@ const App = {
         ram: specs.ram,
         storage: specs.storage,
         pj: n.lokasi,
+        statusBarang: this.normalizeImportedStatusBarang(n.status_barang) || '',
         status: n.status
       });
     });
@@ -4505,7 +4507,7 @@ const App = {
       employeeRows.filter(row => row.assetCount > 0 || row.statusInventaris === 'Ada').length;
 
     if (allAssets.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada aset yang terdaftar dalam audit.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada aset yang terdaftar dalam audit.</td></tr>';
     } else {
       tbody.innerHTML = allAssets.map((item, index) => `
         <tr>
@@ -4517,6 +4519,7 @@ const App = {
           <td>${this.escape(item.ram)}</td>
           <td>${this.escape(item.storage)}</td>
           <td>${this.escape(item.pj || '-')}</td>
+          <td>${this.getStatusBarangBadge(item.statusBarang)}</td>
           <td>${this.getStatusBadge(item.status)}</td>
         </tr>
       `).join('');
@@ -4980,9 +4983,9 @@ const App = {
   normalizeImportedStatusBarang(raw) {
     const t = String(raw || '').trim().toLowerCase();
     if (!t || t === '-') return '';
-    if (t === 'apn') return 'APN';
-    if (t === 'ex dpn' || t === 'ex-dpn' || t === 'exdpn') return 'Ex DPN';
-    if (t === 'sewa') return 'Sewa';
+    if (t === 'apn' || /^apn(?:\s*\(.*\))?$/.test(t)) return 'APN';
+    if (/^(?:ex|eks)[\s._-]*dpn(?:\s*\(.*\))?$/.test(t)) return 'Ex DPN';
+    if (t === 'sewa' || /^sewa\b/.test(t)) return 'Sewa';
     return String(raw).trim();
   },
 
@@ -5357,6 +5360,11 @@ const App = {
       return;
     }
 
+    const assetHeaders = [
+      'No', 'Kode Aset', 'Nama / Jenis Perangkat', 'Serial Number',
+      'Prosesor', 'RAM', 'Storage', 'Penanggung Jawab / Lokasi',
+      'Status Barang', 'Status Kondisi'
+    ];
     const assetRows = [];
     hardware.forEach((h, idx) => {
       const specs = this.getAuditAssetSpecs(h);
@@ -5369,6 +5377,7 @@ const App = {
         RAM: specs.ram,
         Storage: specs.storage,
         'Penanggung Jawab / Lokasi': h.pemegang || this.getHardwareLocation(h) || '-',
+        'Status Barang': this.normalizeImportedStatusBarang(h.status_barang) || '-',
         'Status Kondisi': h.status || '-'
       });
     });
@@ -5384,6 +5393,7 @@ const App = {
         RAM: specs.ram,
         Storage: specs.storage,
         'Penanggung Jawab / Lokasi': n.lokasi || '-',
+        'Status Barang': this.normalizeImportedStatusBarang(n.status_barang) || '-',
         'Status Kondisi': n.status || '-'
       });
     });
@@ -5398,13 +5408,14 @@ const App = {
         RAM: '-',
         Storage: '-',
         'Penanggung Jawab / Lokasi': '-',
+        'Status Barang': '-',
         'Status Kondisi': '-'
       }],
-      { header: ['No', 'Kode Aset', 'Nama / Jenis Perangkat', 'Serial Number', 'Prosesor', 'RAM', 'Storage', 'Penanggung Jawab / Lokasi', 'Status Kondisi'] }
+      { header: assetHeaders }
     );
     wsAssets['!cols'] = [
-      { wch: 5 }, { wch: 18 }, { wch: 34 }, { wch: 22 }, { wch: 24 },
-      { wch: 14 }, { wch: 24 }, { wch: 28 }, { wch: 20 }
+      { wch: 5 }, { wch: 18 }, { wch: 32 }, { wch: 22 }, { wch: 22 },
+      { wch: 14 }, { wch: 22 }, { wch: 26 }, { wch: 15 }, { wch: 18 }
     ];
     window.XLSX.utils.book_append_sheet(wb, wsAssets, 'Rekap Aset IT');
 
@@ -5414,7 +5425,7 @@ const App = {
 
   exportAuditCSV() {
     const { hardware, network } = this.getAuditScopedData();
-    const headers = ['No', 'Kode Aset', 'Nama / Jenis Perangkat', 'Serial Number', 'Prosesor', 'RAM', 'Storage', 'Penanggung Jawab / Lokasi', 'Status Kondisi'];
+    const headers = ['No', 'Kode Aset', 'Nama / Jenis Perangkat', 'Serial Number', 'Prosesor', 'RAM', 'Storage', 'Penanggung Jawab / Lokasi', 'Status Barang', 'Status Kondisi'];
     const rows = [...hardware, ...network].map((item, index) => {
       const isHardware = hardware.includes(item);
       const specs = this.getAuditAssetSpecs(item);
@@ -5430,6 +5441,7 @@ const App = {
         specs.ram,
         specs.storage,
         isHardware ? item.pemegang || this.getHardwareLocation(item) || '-' : item.lokasi || '-',
+        this.normalizeImportedStatusBarang(item.status_barang) || '-',
         item.status || '-'
       ];
     });
