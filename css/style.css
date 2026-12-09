@@ -1478,6 +1478,26 @@ table {
   border: 1px solid #c2d7fa;
 }
 
+.status-barang-badge--sewa {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+.audit-signature-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+  margin-bottom: -12px;
+}
+
+@media print {
+  .no-print,
+  .audit-signature-toolbar {
+    display: none !important;
+  }
+}
+
 #view-hardware .table-master-barang thead th,
 #view-inventaris .table-data-inventaris thead th {
   padding: 12px 10px;
