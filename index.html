@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://invitcro6.my.id/img/logo-agrinas.png">
   <link rel="icon" type="image/png" href="img/logo-agrinas.png">
   <link rel="apple-touch-icon" href="img/logo-agrinas.png">
-  <link rel="stylesheet" href="css/style.css?v=20261209-6">
+  <link rel="stylesheet" href="css/style.css?v=20261209-8">
 </head>
 <body>
 
@@ -869,15 +869,19 @@
           <h1>PT AGRINAS PALMA NUSANTARA</h1>
           <h2>DIVISI IT INFRASTRUCTURE &amp; SUPPORT</h2>
           <p>Laporan audit dan asset tagging inventaris IT</p>
+          <p id="print-unit-scope" class="audit-print-scope">Cakupan Unit: Semua Lokasi</p>
           <p id="print-date">Dicetak pada: -</p>
         </div>
 
-        <div class="section-header">
-          <h2>Laporan Audit &amp; Rekapitulasi Aset IT</h2>
-          <div class="section-actions">
+        <div class="section-header audit-view-header">
+          <div>
+            <h2>Laporan Audit &amp; Rekapitulasi Aset IT</h2>
+            <p class="audit-scope-subtitle" id="audit-active-scope-label">Cakupan Unit: Semua Lokasi</p>
+          </div>
+          <div class="section-actions audit-section-actions no-print">
+            <div class="inventory-dropdown-wrap" id="audit-location-tabs" role="group" aria-label="Filter Lokasi Laporan Audit"></div>
             <button class="btn btn-primary" onclick="app.printAuditReport()"> Cetak / Simpan PDF</button>
             <button class="btn btn-outline" onclick="app.exportAuditExcel()"> Ekspor Excel (.xlsx)</button>
-            <button class="btn btn-outline" onclick="app.exportAuditCSV()"> Ekspor Seluruh Aset (CSV)</button>
           </div>
         </div>
 
@@ -1565,7 +1569,7 @@
           <button type="button" class="unit-option-card" data-unit-category="PKS">
             <span class="unit-option-badge">Pabrik</span>
             <strong>PKS</strong>
-            <small>PKS Wirata, Darmex, CP 1, CP 2, Ledo</small>
+            <small>PKS Wirata, Darmex, WHS, CP 1, CP 2, Ledo</small>
           </button>
           <button type="button" class="unit-option-card" data-unit-category="Fasilitas">
             <span class="unit-option-badge">Fasilitas</span>
@@ -2026,6 +2030,6 @@
   <!-- SCRIPT LOGIKA APLIKASI (ES MODULE UNTUK FIREBASE SDK) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261209-6"></script></script>
+  <script type="module" src="app.js?v=20261209-8"></script></script>
 </body>
 </html>

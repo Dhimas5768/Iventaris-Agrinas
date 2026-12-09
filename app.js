@@ -98,9 +98,9 @@ const DEFAULT_KEBUN_USERS = {
   'ledo2@agrinas.co.id': ['Ledo 2'],
   'ledo3@agrinas.co.id': ['Ledo 3'],
   'ledo4@agrinas.co.id': ['Ledo 4'],
-  'pks@agrinas.co.id': ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo'],
+  'pks@agrinas.co.id': ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS WHS', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo'],
   'kaunen@agrinas.co.id': ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa'],
-  'agung@agrinas.co.id': ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport'],
+  'agung@agrinas.co.id': ['WHS 1', 'WHS 2', 'WHS 3', 'PKS WHS', 'Teluk Keramat', 'KMP', 'Gudang Interport'],
   'deri@agrinas.co.id': ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2'],
   'faisal@agrinas.co.id': ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
 };
@@ -113,27 +113,27 @@ const DEFAULT_KEBUN_EDIT_EMAILS = [
 const IT_SUPPORT_AREAS = [
   {
     id: 'area:kaunen',
-    label: 'Area Kaunen (Wirata 2, 3, Darmex, Kartiasa)',
+    label: 'Area Kaunen (Wirata 2, Wirata 3, PKS Wirata, Darmex, PKS Darmex, Dermaga Kartiasa)',
     shortLabel: 'Area Kaunen',
     units: ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa']
   },
   {
     id: 'area:faisal',
-    label: 'Area Faisal (KBL, BJI, Aset, Ledo)',
+    label: 'Area Faisal (KBL, BJI, Aset, Ledo 1, Ledo 2, Ledo 3, PKS Ledo)',
     shortLabel: 'Area Faisal',
     units: ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
   },
   {
     id: 'area:deri',
-    label: 'Area Deri (CP 1–3, Wirata 1)',
+    label: 'Area Deri (CP 1, CP 2, CP 3, Wirata 1, PKS CP 1, PKS CP 2)',
     shortLabel: 'Area Deri',
     units: ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2']
   },
   {
     id: 'area:agung',
-    label: 'Area Agung (WHS 1–3, Teluk Keramat, KMP, Interport)',
+    label: 'Area Agung (WHS 1, WHS 2, WHS 3, PKS WHS, Teluk Keramat, KMP, Gudang Interport)',
     shortLabel: 'Area Agung',
-    units: ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport']
+    units: ['WHS 1', 'WHS 2', 'WHS 3', 'PKS WHS', 'Teluk Keramat', 'KMP', 'Gudang Interport']
   }
 ];
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
@@ -181,8 +181,10 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'LD4', nama_kebun: 'Ledo 4', kategori: 'Kebun' },
   { kode_kebun: 'BJI', nama_kebun: 'BJI', kategori: 'Kebun' },
   // PKS
+  { kode_kebun: 'PKS', nama_kebun: 'PKS', kategori: 'PKS' },
   { kode_kebun: 'PKS-WR', nama_kebun: 'PKS Wirata', kategori: 'PKS' },
   { kode_kebun: 'PKS-DMK', nama_kebun: 'PKS Darmex', kategori: 'PKS' },
+  { kode_kebun: 'PKS-WHS', nama_kebun: 'PKS WHS', kategori: 'PKS' },
   { kode_kebun: 'PKS-CP1', nama_kebun: 'PKS CP 1', kategori: 'PKS' },
   { kode_kebun: 'PKS-CP2', nama_kebun: 'PKS CP 2', kategori: 'PKS' },
   { kode_kebun: 'PKS-LD', nama_kebun: 'PKS Ledo', kategori: 'PKS' },
@@ -260,6 +262,8 @@ const App = {
   inventoryLocationListOpen: false,
   inventoryAllocationFilter: 'all',
   inventoryAllocationListOpen: false,
+  auditLocationFilter: 'all',
+  auditLocationListOpen: false,
   jabatanSearchQuery: '',
   itUnitPrompted: false,
   expandedInventoryEmployeeIds: new Set(),
@@ -666,6 +670,7 @@ const App = {
     State.itSelectedUnit = selected;
     this.itUnitPrompted = true;
     this.inventoryLocationFilter = selected || 'all';
+    this.auditLocationFilter = selected || 'all';
     this.hardwareLocationFilter = 'all';
     this.updateHeaderUnitIndicator(true);
     this.applyDataScope();
@@ -680,6 +685,7 @@ const App = {
     if (selected && !State.assignedKebuns.includes(selected)) return;
     State.selectedUserUnit = selected;
     this.inventoryLocationFilter = selected || 'all';
+    this.auditLocationFilter = selected || 'all';
     this.hardwareLocationFilter = 'all';
     this.updateHeaderUnitIndicator(false);
     this.applyDataScope();
@@ -856,6 +862,16 @@ const App = {
           return text;
         });
         cleanedRaw[email] = mapped;
+        const emailLower = String(email || '').trim().toLowerCase();
+        if ((emailLower === 'agung@agrinas.co.id' || emailLower === 'pks@agrinas.co.id') &&
+            !mapped.some(u => String(u || '').trim().toLowerCase() === 'pks whs')) {
+          // Pastikan PKS WHS otomatis masuk ke daftar unit Agung & PKS di settings/roles lama
+          const hasWhsOrPks = mapped.some(u => /^(whs\s*1|pks\s*wirata|pks)$/i.test(String(u || '').trim()));
+          if (hasWhsOrPks) {
+            cleanedRaw[email] = [...mapped, 'PKS WHS'];
+            hasLegacyChanges = true;
+          }
+        }
       });
     }
     return {
@@ -1316,7 +1332,7 @@ const App = {
   // Koleksi operasional (karyawan, hardware, network, kendaraan, kehadiran) TIDAK di-auto-seed
   // agar data uji coba yang sudah dihapus tidak muncul kembali saat refresh.
   async seedIfEmpty() {
-    if (!this.isITUser()) return;
+    if (!this.canManageData()) return;
     try {
       const bSnap = await getDocs(collection(db, 'kebun'));
       const existingNames = new Set();
@@ -1337,10 +1353,12 @@ const App = {
           existingCodes.add(codeKey);
         }
       }
-      const jSnap = await getDocs(query(collection(db, 'jabatan'), limit(1)));
-      if (jSnap.empty) {
-        for (const item of DEFAULT_JABATAN) {
-          await addDoc(collection(db, 'jabatan'), { ...item, updatedAt: serverTimestamp() });
+      if (this.isITUser()) {
+        const jSnap = await getDocs(query(collection(db, 'jabatan'), limit(1)));
+        if (jSnap.empty) {
+          for (const item of DEFAULT_JABATAN) {
+            await addDoc(collection(db, 'jabatan'), { ...item, updatedAt: serverTimestamp() });
+          }
         }
       }
     } catch (err) {
@@ -2410,7 +2428,18 @@ const App = {
     const liveSource = State.assignedKebun
       ? State.kebun
       : (Raw.kebun.length ? Raw.kebun : State.kebun);
-    const source = liveSource.length ? liveSource : DEFAULT_KEBUN;
+    const source = liveSource.length ? [...liveSource] : [...DEFAULT_KEBUN];
+    if (!State.assignedKebun && liveSource.length > 0) {
+      const seenNames = new Set(liveSource.map(i => this.normalizeLocationName(i.nama_kebun).toLowerCase()).filter(Boolean));
+      const seenCodes = new Set(liveSource.map(i => String(i.kode_kebun || '').trim().toLowerCase()).filter(Boolean));
+      DEFAULT_KEBUN.forEach(defItem => {
+        const nk = this.normalizeLocationName(defItem.nama_kebun).toLowerCase();
+        const ck = String(defItem.kode_kebun || '').trim().toLowerCase();
+        if (!seenNames.has(nk) && !seenCodes.has(ck)) {
+          source.push(defItem);
+        }
+      });
+    }
     const locations = new Map();
     source.forEach(item => {
       const nama_kebun = this.normalizeLocationName(item.nama_kebun);
@@ -2651,6 +2680,9 @@ const App = {
     }
     if (this.hardwareLocationFilter !== 'all' && norm(this.hardwareLocationFilter) === norm(cleanOld)) {
       this.hardwareLocationFilter = cleanNew;
+    }
+    if (this.auditLocationFilter !== 'all' && norm(this.auditLocationFilter) === norm(cleanOld)) {
+      this.auditLocationFilter = cleanNew;
     }
 
     // Pastikan cache lokal ikut mencerminkan perubahan sebelum snapshot selesai
@@ -4185,12 +4217,158 @@ const App = {
   },
 
   // --- LAPORAN AUDIT & REKAPITULASI ---
+  renderAuditLocationTabs() {
+    const container = document.getElementById('audit-location-tabs');
+    if (!container) return;
+    if (State.assignedKebuns.length === 1) {
+      container.classList.remove('is-open');
+      const lockedName = this.normalizeLocationName(State.assignedKebuns[0]);
+      this.auditLocationFilter = lockedName;
+      const escapedName = this.escape(lockedName);
+      container.innerHTML = `<button type="button" class="inventory-dropdown-trigger" data-audit-location="${escapedName}" aria-pressed="true" disabled><span class="inventory-dropdown-label">${escapedName}</span></button>`;
+      return;
+    }
+
+    const isMultiUnitUser = State.assignedKebuns.length > 1;
+    const canShowAreaGroups = State.assignedKebuns.length === 0 && !(this.isITUser() && State.itSelectedUnit);
+    const locations = isMultiUnitUser
+      ? State.assignedKebuns.map(name => {
+          const found = this.getSelectableLocations().find(l => l.nama_kebun.toLowerCase() === name.toLowerCase());
+          return found || { nama_kebun: name, kategori: '' };
+        })
+      : this.getSelectableLocations();
+    const names = locations.map(item => item.nama_kebun);
+    const isSelectedArea = Boolean(canShowAreaGroups && this.getItSupportAreaById(this.auditLocationFilter));
+    if (!isSelectedArea) {
+      this.auditLocationFilter = this.normalizeLocationName(this.auditLocationFilter);
+      if (this.auditLocationFilter !== 'all' && !names.includes(this.auditLocationFilter)) {
+        this.auditLocationFilter = 'all';
+      }
+    }
+
+    const groups = this.groupLocationsByCategory(locations);
+    const isExpanded = this.auditLocationListOpen;
+    container.classList.toggle('is-open', isExpanded);
+    const allLabel = isMultiUnitUser ? 'Semua Unit Saya' : 'All Unit (Semua Lokasi)';
+    const activeLabel = this.auditLocationFilter === 'all'
+      ? allLabel
+      : this.getLocationFilterDisplayLabel(this.auditLocationFilter);
+    const chevronSvg = '<svg class="inventory-dropdown-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>';
+    const areaGroupHtml = canShowAreaGroups
+      ? `
+          <div class="inventory-unit-group">
+            <span class="inventory-unit-group-label">AREA IT SUPPORT</span>
+            <div class="inventory-unit-group-options">
+              ${IT_SUPPORT_AREAS.map(area => {
+                const active = this.auditLocationFilter.toLowerCase() === area.id.toLowerCase();
+                return `<button type="button" class="inventory-dropdown-item${active ? ' active' : ''}"
+                  data-audit-location="${this.escape(area.id)}" aria-pressed="${active}">${this.escape(area.label)}</button>`;
+              }).join('')}
+            </div>
+          </div>
+        `
+      : '';
+
+    container.innerHTML = `
+      <button type="button" class="inventory-dropdown-trigger" data-audit-location-toggle aria-expanded="${isExpanded}" aria-controls="audit-unit-options">
+        <span class="inventory-dropdown-label">${this.escape(activeLabel)}</span>
+        ${chevronSvg}
+      </button>
+      <div class="inventory-dropdown-menu" id="audit-unit-options"${isExpanded ? '' : ' hidden'}>
+        <button type="button" class="inventory-dropdown-item${this.auditLocationFilter === 'all' ? ' active' : ''}"
+          data-audit-location="all" aria-pressed="${this.auditLocationFilter === 'all'}">${allLabel}</button>
+        ${areaGroupHtml}
+        ${groups.map(({ group, items }) => `
+          <div class="inventory-unit-group">
+            <span class="inventory-unit-group-label">${this.escape(group)}</span>
+            <div class="inventory-unit-group-options">
+              ${items.map(item => {
+                const active = this.auditLocationFilter === item.nama_kebun;
+                return `<button type="button" class="inventory-dropdown-item${active ? ' active' : ''}"
+                  data-audit-location="${this.escape(item.nama_kebun)}" aria-pressed="${active}">${this.escape(item.nama_kebun)}</button>`;
+              }).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  },
+
+  matchesNetworkAuditFilter(networkItem, filterValue) {
+    const filterKey = String(filterValue || '').trim();
+    if (!filterKey || filterKey.toLowerCase() === 'all') return true;
+    const rawLoc = String((networkItem && networkItem.lokasi) || '').trim();
+    if (!rawLoc) return false;
+    if (this.matchesLocationFilter(rawLoc, filterKey)) return true;
+    const area = this.getItSupportAreaById(filterKey);
+    const units = area ? area.units : [filterKey];
+    return units.some(u => this.textMentionsKebun(this.normalizeLocationName(rawLoc), u));
+  },
+
+  getAuditScopedData() {
+    const effectiveFilter = State.assignedKebuns.length === 1
+      ? this.normalizeLocationName(State.assignedKebuns[0])
+      : (this.auditLocationFilter || 'all');
+
+    const hardware = State.hardware.filter(h =>
+      this.matchesLocationFilter(this.getHardwareLocation(h), effectiveFilter)
+    );
+    const network = State.network.filter(n =>
+      this.matchesNetworkAuditFilter(n, effectiveFilter)
+    );
+    const karyawan = State.karyawan.filter(k =>
+      this.matchesLocationFilter(k.lokasi, effectiveFilter)
+    );
+
+    let scopeDisplay = 'Semua Lokasi';
+    if (effectiveFilter !== 'all') {
+      const area = this.getItSupportAreaById(effectiveFilter);
+      scopeDisplay = area ? area.label : effectiveFilter;
+    } else if (State.selectedUserUnit) {
+      scopeDisplay = State.selectedUserUnit;
+    } else if (this.isITUser() && State.itSelectedUnit) {
+      scopeDisplay = State.itSelectedUnit;
+    } else if (State.assignedKebuns.length > 1) {
+      scopeDisplay = `Semua Unit Saya (${State.assignedKebuns.join(', ')})`;
+    }
+
+    let slugSource = 'Semua_Lokasi';
+    if (effectiveFilter !== 'all') {
+      slugSource = this.getLocationFilterDisplayLabel(effectiveFilter);
+    } else if (State.selectedUserUnit) {
+      slugSource = State.selectedUserUnit;
+    } else if (this.isITUser() && State.itSelectedUnit) {
+      slugSource = State.itSelectedUnit;
+    } else if (State.assignedKebuns.length > 1) {
+      slugSource = 'Semua_Unit_Saya';
+    }
+    const fileSlug = String(slugSource || 'Semua_Lokasi')
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'Semua_Lokasi';
+
+    return {
+      effectiveFilter,
+      hardware,
+      network,
+      karyawan,
+      scopeDisplay,
+      fileSlug
+    };
+  },
+
   renderAuditReport() {
-    const { hardware, network } = State;
+    this.renderAuditLocationTabs();
+    const { hardware, network, karyawan, scopeDisplay } = this.getAuditScopedData();
     const tbody = document.getElementById('table-audit-body');
     const allAssets = [];
     const printDate = new Date();
     this.updateReportSignatureNames();
+    const scopeText = `Cakupan Unit: ${scopeDisplay}`;
+    const screenScopeEl = document.getElementById('audit-active-scope-label');
+    const printScopeEl = document.getElementById('print-unit-scope');
+    if (screenScopeEl) screenScopeEl.textContent = scopeText;
+    if (printScopeEl) printScopeEl.textContent = scopeText;
     document.getElementById('print-date').textContent =
       `Tanggal cetak: ${printDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`;
 
@@ -4247,29 +4425,34 @@ const App = {
     }
 
     const employeeTbody = document.getElementById('table-audit-karyawan-body');
-    if (State.karyawan.length === 0) {
-      employeeTbody.innerHTML = '<tr><td colspan="10" class="text-center" style="padding: 24px; color: var(--text-muted);">Belum ada data karyawan.</td></tr>';
+    if (karyawan.length === 0) {
+      employeeTbody.innerHTML = '<tr><td colspan="10" class="text-center" style="padding: 24px; color: var(--text-muted);">Belum ada data karyawan pada cakupan unit ini.</td></tr>';
       return;
     }
 
-    employeeTbody.innerHTML = State.karyawan.map((karyawan, index) => `
+    employeeTbody.innerHTML = karyawan.map((empItem, index) => `
       <tr>
         <td class="row-num">${index + 1}</td>
-        <td><span class="asset-tag">${this.escape(karyawan.nik || '-')}</span></td>
-        <td><strong>${this.escape(karyawan.nama || '-')}</strong></td>
-        <td>${this.escape(karyawan.jabatan || '-')}</td>
-        <td>${this.escape(this.getKaryawanDepartemen(karyawan))}</td>
-        <td>${this.getKaryawanStatusBadge(karyawan.status_karyawan)}</td>
-        <td class="employee-tenure-cell">${this.renderKaryawanTenure(karyawan)}</td>
-        <td>${this.escape(this.normalizeLocationName(karyawan.lokasi) || '-')}</td>
-        <td>${this.getKaryawanInventoryBadge(karyawan.statusInventaris)}</td>
-        <td class="employee-inventory-notes">${this.escape(karyawan.keteranganInventaris || '-')}</td>
+        <td><span class="asset-tag">${this.escape(empItem.nik || '-')}</span></td>
+        <td><strong>${this.escape(empItem.nama || '-')}</strong></td>
+        <td>${this.escape(empItem.jabatan || '-')}</td>
+        <td>${this.escape(this.getKaryawanDepartemen(empItem))}</td>
+        <td>${this.getKaryawanStatusBadge(empItem.status_karyawan)}</td>
+        <td class="employee-tenure-cell">${this.renderKaryawanTenure(empItem)}</td>
+        <td>${this.escape(this.normalizeLocationName(empItem.lokasi) || '-')}</td>
+        <td>${this.getKaryawanInventoryBadge(empItem.statusInventaris)}</td>
+        <td class="employee-inventory-notes">${this.escape(empItem.keteranganInventaris || '-')}</td>
       </tr>
     `).join('');
   },
 
   printAuditReport() {
-    this.navigateTo('audit');
+    this.auditLocationListOpen = false;
+    if (this.currentView !== 'audit') {
+      this.navigateTo('audit');
+    } else {
+      this.renderAuditReport();
+    }
     setTimeout(() => window.print(), 200);
   },
 
@@ -4998,8 +5181,9 @@ const App = {
       return;
     }
 
+    const { hardware, network, karyawan, fileSlug } = this.getAuditScopedData();
     const assetRows = [];
-    State.hardware.forEach((h, idx) => {
+    hardware.forEach((h, idx) => {
       assetRows.push({
         No: idx + 1,
         'Kode Aset': h.kode || '-',
@@ -5015,7 +5199,7 @@ const App = {
       });
     });
     const hwLen = assetRows.length;
-    State.network.forEach((n, idx) => {
+    network.forEach((n, idx) => {
       assetRows.push({
         No: hwLen + idx + 1,
         'Kode Aset': n.kode || '-',
@@ -5031,7 +5215,7 @@ const App = {
       });
     });
 
-    const employeeRows = State.karyawan.map((k, idx) => ({
+    const employeeRows = karyawan.map((k, idx) => ({
       No: idx + 1,
       'NIK / NIP': k.nik || '-',
       'Nama Karyawan': k.nama || '-',
@@ -5046,16 +5230,16 @@ const App = {
 
     const wb = window.XLSX.utils.book_new();
     const wsAssets = window.XLSX.utils.json_to_sheet(
-      assetRows.length ? assetRows : [{ Keterangan: 'Belum ada data aset IT pada unit ini.' }]
+      assetRows.length ? assetRows : [{ Keterangan: 'Belum ada data aset IT pada cakupan unit ini.' }]
     );
     wsAssets['!cols'] = [
       { wch: 5 }, { wch: 16 }, { wch: 16 }, { wch: 28 }, { wch: 20 },
-      { wch: 15 }, { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 18 }
+      { wch: 15 }, { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 14 }, { wch: 18 }
     ];
     window.XLSX.utils.book_append_sheet(wb, wsAssets, 'Rekap Aset IT');
 
     const wsEmp = window.XLSX.utils.json_to_sheet(
-      employeeRows.length ? employeeRows : [{ Keterangan: 'Belum ada data karyawan pada unit ini.' }]
+      employeeRows.length ? employeeRows : [{ Keterangan: 'Belum ada data karyawan pada cakupan unit ini.' }]
     );
     wsEmp['!cols'] = [
       { wch: 5 }, { wch: 16 }, { wch: 24 }, { wch: 22 }, { wch: 20 },
@@ -5063,10 +5247,8 @@ const App = {
     ];
     window.XLSX.utils.book_append_sheet(wb, wsEmp, 'Data Karyawan');
 
-    const activeUnit = State.selectedUserUnit || State.itSelectedUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : '');
-    const unitSlug = activeUnit ? `_${activeUnit.replace(/\s+/g, '_')}` : '';
     const dateStr = this.getTodayDate();
-    window.XLSX.writeFile(wb, `Laporan_Audit_Aset_IT_Agrinas${unitSlug}_${dateStr}.xlsx`);
+    window.XLSX.writeFile(wb, `Laporan_Audit_${fileSlug}_${dateStr}.xlsx`);
     this.showToast('Laporan Excel (.xlsx) berhasil diunduh.');
   },
 
@@ -6188,11 +6370,13 @@ const App = {
 
     window.addEventListener('click', (e) => {
       if (!e.target.closest('.search-box-wrapper')) searchPopup.classList.remove('show');
-      if (!e.target.closest('.inventory-dropdown-wrap') && (this.inventoryLocationListOpen || this.inventoryAllocationListOpen)) {
+      if (!e.target.closest('.inventory-dropdown-wrap') && (this.inventoryLocationListOpen || this.inventoryAllocationListOpen || this.auditLocationListOpen)) {
         this.inventoryLocationListOpen = false;
         this.inventoryAllocationListOpen = false;
+        this.auditLocationListOpen = false;
         this.renderInventoryLocationTabs();
         this.renderInventoryAllocationTabs();
+        this.renderAuditLocationTabs();
       }
     });
 
@@ -6368,6 +6552,30 @@ const App = {
         this.openInventarisForKebun(openTarget.dataset.kebunNama);
       }
     });
+
+    const auditLocTabs = document.getElementById('audit-location-tabs');
+    if (auditLocTabs) {
+      auditLocTabs.addEventListener('click', (e) => {
+        const isSingleLocked = State.assignedKebuns.length === 1;
+        const toggle = e.target.closest('[data-audit-location-toggle]');
+        if (toggle && !isSingleLocked) {
+          e.stopPropagation();
+          this.auditLocationListOpen = !this.auditLocationListOpen;
+          this.inventoryLocationListOpen = false;
+          this.inventoryAllocationListOpen = false;
+          this.renderAuditLocationTabs();
+          return;
+        }
+        const tab = e.target.closest('[data-audit-location]');
+        if (!tab || isSingleLocked) return;
+        const rawChosen = tab.dataset.auditLocation;
+        this.auditLocationFilter = this.getItSupportAreaById(rawChosen)
+          ? rawChosen
+          : this.normalizeLocationName(rawChosen);
+        this.auditLocationListOpen = false;
+        this.renderAuditReport();
+      });
+    }
 
     document.getElementById('inventory-location-tabs').addEventListener('click', (e) => {
       const isSingleLocked = State.assignedKebuns.length === 1;

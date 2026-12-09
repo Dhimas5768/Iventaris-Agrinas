@@ -47,7 +47,7 @@ service cloud.firestore {
       return userEmail() == 'kaunen@agrinas.co.id'
           ? ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa']
         : userEmail() == 'agung@agrinas.co.id'
-          ? ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport']
+          ? ['WHS 1', 'WHS 2', 'WHS 3', 'PKS WHS', 'Teluk Keramat', 'KMP', 'Gudang Interport']
         : userEmail() == 'deri@agrinas.co.id'
           ? ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2']
         : userEmail() == 'faisal@agrinas.co.id'
@@ -57,15 +57,21 @@ service cloud.firestore {
         : userEmail() == 'ledo3@agrinas.co.id' ? ['Ledo 3']
         : userEmail() == 'ledo4@agrinas.co.id' ? ['Ledo 4']
         : userEmail() == 'pks@agrinas.co.id'
-          ? ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo']
+          ? ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS WHS', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo']
         : [];
+    }
+
+    function rawFirestoreKebunList() {
+      return rolesDoc().kebunUsers[userEmail()] is list
+        ? rolesDoc().kebunUsers[userEmail()]
+        : [rolesDoc().kebunUsers[userEmail()]];
     }
 
     function assignedKebuns() {
       return ('kebunUsers' in rolesDoc() && rolesDoc().kebunUsers is map && userEmail() in rolesDoc().kebunUsers)
-        ? (rolesDoc().kebunUsers[userEmail()] is list
-            ? rolesDoc().kebunUsers[userEmail()]
-            : [rolesDoc().kebunUsers[userEmail()]])
+        ? ((userEmail() == 'agung@agrinas.co.id' || userEmail() == 'pks@agrinas.co.id') && !('PKS WHS' in rawFirestoreKebunList())
+            ? rawFirestoreKebunList().concat(['PKS WHS'])
+            : rawFirestoreKebunList())
         : defaultKebuns();
     }
 
