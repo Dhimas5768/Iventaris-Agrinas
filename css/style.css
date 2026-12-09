@@ -1484,6 +1484,122 @@ table {
   border: 1px solid #fcd34d;
 }
 
+/* Modal Pratinjau Impor Excel */
+.import-excel-modal {
+  max-width: 920px;
+  width: 94vw;
+}
+
+.import-excel-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.import-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.import-summary-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.import-summary-chip strong {
+  font-size: 1.1rem;
+}
+
+.import-summary-chip--new {
+  background: #e6f4ea;
+  color: #137333;
+  border-color: #b7dfc2;
+}
+
+.import-summary-chip--update {
+  background: #e8f0fe;
+  color: #1967d2;
+  border-color: #c2d7fa;
+}
+
+.import-summary-chip--error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.import-preview-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.import-preview-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.import-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-soft);
+  padding: 9px 10px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.import-preview-table tbody td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.import-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.import-badge--new {
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7dfc2;
+}
+
+.import-badge--update {
+  background: #e8f0fe;
+  color: #1967d2;
+  border: 1px solid #c2d7fa;
+}
+
+.import-badge--error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+@media (max-width: 640px) {
+  .import-summary-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
 .audit-signature-toolbar {
   display: flex;
   justify-content: flex-end;
