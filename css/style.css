@@ -1040,7 +1040,16 @@ button.badge-inventory-status.is-clickable:focus-visible {
 }
 
 #view-audit > .summary-cards {
+  position: relative;
+  z-index: 1;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#view-audit > .table-wrapper,
+#view-audit .audit-employee-section,
+#view-inventaris .table-wrapper {
+  position: relative;
+  z-index: 1;
 }
 
 .card-info h3 {
@@ -1600,6 +1609,55 @@ table {
   }
 }
 
+#view-audit {
+  overflow: visible;
+}
+
+.audit-view-header {
+  position: relative;
+  z-index: 80;
+  overflow: visible !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.audit-scope-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.audit-print-scope {
+  font-weight: 600;
+  margin: 2px 0;
+}
+
+.audit-section-actions {
+  position: relative;
+  z-index: 85;
+  overflow: visible !important;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#audit-location-tabs {
+  width: auto !important;
+  min-width: 240px;
+  max-width: 320px;
+  flex: 0 1 auto;
+}
+
+#audit-location-tabs .inventory-dropdown-trigger {
+  height: 38px;
+  background-color: #ffffff;
+}
+
 .audit-signature-toolbar {
   display: flex;
   justify-content: flex-end;
@@ -1923,7 +1981,7 @@ table {
 }
 
 .inventory-dropdown-wrap.is-open {
-  z-index: 100;
+  z-index: 9990 !important;
 }
 
 .inventory-dropdown-trigger {
@@ -1980,19 +2038,40 @@ table {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  right: 0;
-  min-width: 210px;
-  max-height: 340px;
+  right: auto;
+  min-width: 310px;
+  max-width: min(440px, 90vw);
+  max-height: 360px;
   overflow-y: auto;
-  z-index: 999;
+  z-index: 9999 !important;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid #d1d5db;
   border-radius: var(--radius);
-  background: #ffffff;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+}
+
+#audit-location-tabs .inventory-dropdown-menu {
+  left: 0;
+  right: auto;
+}
+
+@media (max-width: 640px) {
+  #audit-location-tabs {
+    width: 100% !important;
+    max-width: 100%;
+  }
+
+  #audit-location-tabs .inventory-dropdown-menu {
+    left: 0;
+    right: 0;
+    min-width: 0;
+    width: 100%;
+  }
 }
 
 .inventory-dropdown-menu[hidden] {
@@ -2009,6 +2088,9 @@ table {
   font: inherit;
   font-size: 0.82rem;
   font-weight: 500;
+  line-height: 1.38;
+  white-space: normal;
+  word-break: normal;
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -2623,7 +2705,7 @@ tbody td.muted {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -2634,7 +2716,7 @@ tbody td.muted {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
