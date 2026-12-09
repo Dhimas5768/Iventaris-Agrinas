@@ -1,6 +1,6 @@
 /**
  * =======================================================================
- * SISTEM MANAJEMEN INVENTARIS IT - PT AGRINAS PALMA NUSANTARA
+ * SISTEM MANAJEMEN INVENTARIS IT - PT AGRINAS PALMA NUSANTARA CRO 6
  * Cloud Engine: Firebase Authentication & Cloud Firestore (Real-Time)
  * =======================================================================
  */
@@ -264,6 +264,7 @@ const App = {
   inventoryAllocationListOpen: false,
   auditLocationFilter: 'all',
   auditLocationListOpen: false,
+  auditReportTab: 'assets',
   jabatanSearchQuery: '',
   itUnitPrompted: false,
   expandedInventoryEmployeeIds: new Set(),
@@ -1688,7 +1689,7 @@ const App = {
       pengaturan: { main: 'Pengaturan Sistem', sub: 'PROFIL AKUN & PENGATURAN SISTEM' }
     };
 
-    const titleInfo = titles[viewId] || { main: 'Inventaris', sub: 'PT AGRINAS PALMA NUSANTARA' };
+    const titleInfo = titles[viewId] || { main: 'Inventaris', sub: 'PT AGRINAS PALMA NUSANTARA CRO 6' };
     document.getElementById('page-breadcrumb-main').textContent = titleInfo.main;
     document.getElementById('page-breadcrumb-sub').textContent = titleInfo.sub;
 
@@ -1825,7 +1826,7 @@ const App = {
               <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"></path>
               <path d="M9 9h.01M15 9h.01M9 12h.01M15 12h.01"></path>
             </svg>
-            <span>PT Agrinas Palma Nusantara</span>
+            <span>PT Agrinas Palma Nusantara CRO 6</span>
           </div>
           <div class="item-time">Audit Tagging Aset IT Siap Dicetak.</div>
         </div>
@@ -4357,13 +4358,67 @@ const App = {
     };
   },
 
+  getAuditEmployeeReportRows(karyawan, hardware, network) {
+    const normalizeName = value => String(value || '').trim().toLocaleLowerCase('id-ID');
+    return karyawan.map(employee => {
+      const holderName = normalizeName(employee.nama);
+      const assets = [...hardware, ...network]
+        .filter(asset => holderName && normalizeName(asset.pemegang) === holderName)
+        .map(asset => asset.kode)
+        .filter(Boolean);
+      const inventoryStatus = employee.statusInventaris ||
+        (assets.length ? 'Ada' : 'Belum dilengkapi');
+      return {
+        nik: employee.nik || employee.id || '-',
+        nama: employee.nama || '-',
+        jabatan: employee.jabatan || '-',
+        departemen: this.getKaryawanDepartemen(employee),
+        lokasi: this.normalizeLocationName(employee.lokasi) || '-',
+        statusKepegawaian: this.getEmploymentStatusLabel(employee.status_jabatan),
+        statusEntitas: this.getKaryawanStatus(employee.status_karyawan),
+        statusInventaris: inventoryStatus,
+        aset: assets.length ? assets.join(', ') : '-',
+        assetCount: assets.length,
+        isActive: !/pensiun|selesai|non[\s-]?aktif/i.test(
+          `${employee.status_jabatan || ''} ${this.getEmploymentStatusLabel(employee.status_jabatan)}`
+        )
+      };
+    });
+  },
+
+  setAuditReportTab(tab) {
+    if (tab !== 'assets' && tab !== 'employees') return;
+    this.auditReportTab = tab;
+    this.renderAuditReport();
+  },
+
   renderAuditReport() {
     this.renderAuditLocationTabs();
     const { hardware, network, karyawan, scopeDisplay } = this.getAuditScopedData();
     const tbody = document.getElementById('table-audit-body');
+    const employeeTbody = document.getElementById('table-audit-employees-body');
     const allAssets = [];
     const printDate = new Date();
     this.updateReportSignatureNames();
+    document.querySelectorAll('[data-audit-report-tab]').forEach(button => {
+      const active = button.dataset.auditReportTab === this.auditReportTab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('[data-report-panel]').forEach(panel => {
+      panel.hidden = panel.dataset.reportPanel !== this.auditReportTab;
+    });
+    const reportTitle = this.auditReportTab === 'employees'
+      ? 'Laporan Data & Rekapitulasi Karyawan'
+      : 'Laporan Audit & Rekapitulasi Aset IT';
+    const printTitle = this.auditReportTab === 'employees'
+      ? 'Laporan Data & Rekapitulasi Karyawan'
+      : 'Laporan audit dan asset tagging inventaris IT';
+    const titleEl = document.getElementById('audit-report-title');
+    const printTitleEl = document.getElementById('print-report-title');
+    if (titleEl) titleEl.textContent = reportTitle;
+    if (printTitleEl) printTitleEl.textContent = printTitle;
     const scopeText = `Cakupan Unit: ${scopeDisplay}`;
     const screenScopeEl = document.getElementById('audit-active-scope-label');
     const printScopeEl = document.getElementById('print-unit-scope');
@@ -4373,24 +4428,28 @@ const App = {
       `Tanggal cetak: ${printDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`;
 
     hardware.forEach(h => {
+      const specs = this.getAuditAssetSpecs(h);
       allAssets.push({
         kode: h.kode,
-        kelompok: 'Master Barang',
         nama: `${this.getHardwareCategory(h)} - ${h.merek}`,
-        sn: h.sn,
-        koneksi: h.mac || '-',
-        pj: h.pemegang,
+        sn: h.sn || h.serial_number || '-',
+        prosesor: specs.prosesor,
+        ram: specs.ram,
+        storage: specs.storage,
+        pj: h.pemegang || this.getHardwareLocation(h) || '-',
         status: h.status
       });
     });
 
     network.forEach(n => {
+      const specs = this.getAuditAssetSpecs(n);
       allAssets.push({
         kode: n.kode,
-        kelompok: 'Network & Server',
         nama: `${n.kategori} - ${n.nama}`,
-        sn: '-',
-        koneksi: `IP: ${n.ip || '-'} / MAC: ${n.mac || '-'}`,
+        sn: n.sn || n.serial_number || '-',
+        prosesor: specs.prosesor,
+        ram: specs.ram,
+        storage: specs.storage,
         pj: n.lokasi,
         status: n.status
       });
@@ -4407,43 +4466,66 @@ const App = {
     document.getElementById('audit-aset-servis').textContent = servis;
     document.getElementById('audit-aset-rusak').textContent = rusak;
 
+    const employeeRows = this.getAuditEmployeeReportRows(karyawan, hardware, network);
+    const uniqueUnits = new Set(employeeRows
+      .map(row => row.lokasi)
+      .filter(location => location && location !== '-'));
+    document.getElementById('audit-employee-total').textContent = employeeRows.length;
+    document.getElementById('audit-employee-active').textContent =
+      employeeRows.filter(row => row.isActive).length;
+    document.getElementById('audit-employee-units').textContent = uniqueUnits.size;
+    document.getElementById('audit-employee-holders').textContent =
+      employeeRows.filter(row => row.assetCount > 0 || row.statusInventaris === 'Ada').length;
+
     if (allAssets.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada aset yang terdaftar dalam audit.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada aset yang terdaftar dalam audit.</td></tr>';
     } else {
       tbody.innerHTML = allAssets.map((item, index) => `
         <tr>
           <td class="row-num">${index + 1}</td>
           <td><span class="asset-tag">${this.escape(item.kode)}</span></td>
-          <td><span class="badge ${item.kelompok === 'Master Barang' ? 'badge-info' : 'badge-gender male'}">${item.kelompok}</span></td>
           <td><strong>${this.escape(item.nama)}</strong></td>
           <td><span class="serial-num">${this.escape(item.sn)}</span></td>
-          <td style="font-size: 0.78rem;">${this.escape(item.koneksi)}</td>
-          <td>${this.escape(item.pj)}</td>
+          <td>${this.escape(item.prosesor)}</td>
+          <td>${this.escape(item.ram)}</td>
+          <td>${this.escape(item.storage)}</td>
+          <td>${this.escape(item.pj || '-')}</td>
           <td>${this.getStatusBadge(item.status)}</td>
         </tr>
       `).join('');
     }
 
-    const employeeTbody = document.getElementById('table-audit-karyawan-body');
-    if (karyawan.length === 0) {
-      employeeTbody.innerHTML = '<tr><td colspan="10" class="text-center" style="padding: 24px; color: var(--text-muted);">Belum ada data karyawan pada cakupan unit ini.</td></tr>';
-      return;
+    if (employeeRows.length === 0) {
+      employeeTbody.innerHTML = '<tr><td colspan="10" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada data karyawan pada cakupan unit ini.</td></tr>';
+    } else {
+      employeeTbody.innerHTML = employeeRows.map((employee, index) => `
+        <tr>
+          <td class="row-num">${index + 1}</td>
+          <td>${this.escape(employee.nik)}</td>
+          <td><strong>${this.escape(employee.nama)}</strong></td>
+          <td>${this.escape(employee.jabatan)}</td>
+          <td>${this.escape(employee.departemen)}</td>
+          <td>${this.escape(employee.lokasi)}</td>
+          <td>${this.getEmploymentBadge(employee.statusKepegawaian)}</td>
+          <td>${this.getKaryawanStatusBadge(employee.statusEntitas)}</td>
+          <td>${this.getKaryawanInventoryBadge(employee.statusInventaris)}</td>
+          <td>${this.escape(employee.aset)}</td>
+        </tr>
+      `).join('');
     }
+  },
 
-    employeeTbody.innerHTML = karyawan.map((empItem, index) => `
-      <tr>
-        <td class="row-num">${index + 1}</td>
-        <td><span class="asset-tag">${this.escape(empItem.nik || '-')}</span></td>
-        <td><strong>${this.escape(empItem.nama || '-')}</strong></td>
-        <td>${this.escape(empItem.jabatan || '-')}</td>
-        <td>${this.escape(this.getKaryawanDepartemen(empItem))}</td>
-        <td>${this.getKaryawanStatusBadge(empItem.status_karyawan)}</td>
-        <td class="employee-tenure-cell">${this.renderKaryawanTenure(empItem)}</td>
-        <td>${this.escape(this.normalizeLocationName(empItem.lokasi) || '-')}</td>
-        <td>${this.getKaryawanInventoryBadge(empItem.statusInventaris)}</td>
-        <td class="employee-inventory-notes">${this.escape(empItem.keteranganInventaris || '-')}</td>
-      </tr>
-    `).join('');
+  getAuditAssetSpecs(item) {
+    const type = String(item.jenis || item.kategori || '').trim().toLowerCase();
+    const isComputer = ['laptop', 'pc', 'pc desktop', 'pc server', 'server'].includes(type);
+    if (!isComputer) {
+      return { prosesor: '-', ram: '-', storage: '-' };
+    }
+    return {
+      prosesor: item.prosesor || '-',
+      ram: item.ram || '-',
+      storage: item.storage || item.penyimpanan || '-'
+    };
   },
 
   printAuditReport() {
@@ -4772,15 +4854,14 @@ const App = {
       };
 
       if (!nama) return fail('Nama Karyawan wajib diisi');
+      const nameLocKey = `${nama.toLowerCase()}|${lokasi.toLowerCase()}`;
       if (nik) {
         const nikKey = nik.toLowerCase();
         if (seenFileNiks.has(nikKey)) return fail('NIK duplikat di dalam file Excel');
-        seenFileNiks.add(nikKey);
-      } else {
-        const nameLocKey = `${nama.toLowerCase()}|${lokasi.toLowerCase()}`;
-        if (seenFileNameLocs.has(nameLocKey)) return fail('Kombinasi Nama + Lokasi duplikat di file Excel');
-        seenFileNameLocs.add(nameLocKey);
       }
+      if (seenFileNameLocs.has(nameLocKey)) return fail('Kombinasi Nama + Lokasi duplikat di dalam file Excel');
+      if (nik) seenFileNiks.add(nik.toLowerCase());
+      seenFileNameLocs.add(nameLocKey);
 
       if (isUnitEditor) {
         if (!lokasi) return fail('Lokasi / Kebun wajib diisi');
@@ -4980,7 +5061,7 @@ const App = {
         : (existing ? existing.sn || '-' : '-');
       const rawMac = macF.present ? cleanPlaceholder(macF.text) : (existing ? cleanPlaceholder(existing.mac) : '');
       const mac = rawMac || '-';
-      const ip = ipF.present ? cleanPlaceholder(ipF.text) : (existing ? cleanPlaceholder(existing.ip) : '');
+      const ip = (ipF.present ? cleanPlaceholder(ipF.text) : (existing ? cleanPlaceholder(existing.ip) : '')) || '';
 
       const hideSpecs = this.isNonComputerHardwareCategory(jenis);
       const prosesor = hideSpecs
@@ -5182,101 +5263,133 @@ const App = {
     }
 
     const { hardware, network, karyawan, fileSlug } = this.getAuditScopedData();
+    const wb = window.XLSX.utils.book_new();
+    const dateStr = this.getTodayDate();
+
+    if (this.auditReportTab === 'employees') {
+      const employeeHeaders = [
+        'No', 'NIK / ID Karyawan', 'Nama Karyawan', 'Jabatan', 'Departemen',
+        'Lokasi / Kebun', 'Status Kepegawaian', 'Status Entitas',
+        'Status Inventaris IT', 'Aset IT'
+      ];
+      const employeeRows = this.getAuditEmployeeReportRows(karyawan, hardware, network)
+        .map((employee, index) => ({
+          No: index + 1,
+          'NIK / ID Karyawan': employee.nik,
+          'Nama Karyawan': employee.nama,
+          Jabatan: employee.jabatan,
+          Departemen: employee.departemen,
+          'Lokasi / Kebun': employee.lokasi,
+          'Status Kepegawaian': employee.statusKepegawaian,
+          'Status Entitas': employee.statusEntitas,
+          'Status Inventaris IT': employee.statusInventaris,
+          'Aset IT': employee.aset
+        }));
+      const wsEmployees = window.XLSX.utils.json_to_sheet(
+        employeeRows.length ? employeeRows : [{
+          No: '-',
+          'NIK / ID Karyawan': '-',
+          'Nama Karyawan': 'Belum ada data karyawan pada cakupan unit ini.',
+          Jabatan: '-',
+          Departemen: '-',
+          'Lokasi / Kebun': '-',
+          'Status Kepegawaian': '-',
+          'Status Entitas': '-',
+          'Status Inventaris IT': '-',
+          'Aset IT': '-'
+        }],
+        { header: employeeHeaders }
+      );
+      wsEmployees['!cols'] = [
+        { wch: 5 }, { wch: 20 }, { wch: 28 }, { wch: 24 }, { wch: 22 },
+        { wch: 20 }, { wch: 24 }, { wch: 22 }, { wch: 22 }, { wch: 30 }
+      ];
+      window.XLSX.utils.book_append_sheet(wb, wsEmployees, 'Rekap Karyawan');
+      window.XLSX.writeFile(wb, `Laporan_Karyawan_${fileSlug}_${dateStr}.xlsx`);
+      this.showToast('Laporan karyawan Excel (.xlsx) berhasil diunduh.');
+      return;
+    }
+
     const assetRows = [];
     hardware.forEach((h, idx) => {
+      const specs = this.getAuditAssetSpecs(h);
       assetRows.push({
         No: idx + 1,
         'Kode Aset': h.kode || '-',
-        Kelompok: 'Master Barang',
-        'Nama Perangkat': `${this.getHardwareCategory(h)} - ${h.merek || ''}`.trim(),
-        'Serial Number': h.sn || '-',
-        'IP Address': h.ip || '-',
-        'MAC Address': h.mac || '-',
+        'Nama / Jenis Perangkat': `${this.getHardwareCategory(h)} - ${h.merek || ''}`.trim(),
+        'Serial Number': h.sn || h.serial_number || '-',
+        Prosesor: specs.prosesor,
+        RAM: specs.ram,
+        Storage: specs.storage,
         'Penanggung Jawab / Lokasi': h.pemegang || this.getHardwareLocation(h) || '-',
-        'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '-',
-        'Status Barang': h.status_barang || '-',
-        Kondisi: h.status || '-'
+        'Status Kondisi': h.status || '-'
       });
     });
     const hwLen = assetRows.length;
     network.forEach((n, idx) => {
+      const specs = this.getAuditAssetSpecs(n);
       assetRows.push({
         No: hwLen + idx + 1,
         'Kode Aset': n.kode || '-',
-        Kelompok: 'Network & Server',
-        'Nama Perangkat': `${n.kategori || ''} - ${n.nama || ''}`.trim(),
-        'Serial Number': '-',
-        'IP Address': n.ip || '-',
-        'MAC Address': n.mac || '-',
+        'Nama / Jenis Perangkat': `${n.kategori || ''} - ${n.nama || ''}`.trim(),
+        'Serial Number': n.sn || n.serial_number || '-',
+        Prosesor: specs.prosesor,
+        RAM: specs.ram,
+        Storage: specs.storage,
         'Penanggung Jawab / Lokasi': n.lokasi || '-',
-        'Lokasi / Kebun': this.normalizeLocationName(n.lokasi) || '-',
-        'Status Barang': '-',
-        Kondisi: n.status || '-'
+        'Status Kondisi': n.status || '-'
       });
     });
 
-    const employeeRows = karyawan.map((k, idx) => ({
-      No: idx + 1,
-      'NIK / NIP': k.nik || '-',
-      'Nama Karyawan': k.nama || '-',
-      Jabatan: k.jabatan || '-',
-      'Departemen / Bagian': this.getKaryawanDepartemen(k),
-      'Status Karyawan': this.getKaryawanStatus(k.status_karyawan),
-      'Masa Jabatan': this.getKaryawanTenureExportValue(k),
-      'Lokasi Kerja': this.normalizeLocationName(k.lokasi) || '-',
-      'Status Inventaris IT': k.statusInventaris || '-',
-      'Penjelasan Inventaris IT': k.keteranganInventaris || '-'
-    }));
-
-    const wb = window.XLSX.utils.book_new();
     const wsAssets = window.XLSX.utils.json_to_sheet(
-      assetRows.length ? assetRows : [{ Keterangan: 'Belum ada data aset IT pada cakupan unit ini.' }]
+      assetRows.length ? assetRows : [{
+        No: '-',
+        'Kode Aset': '-',
+        'Nama / Jenis Perangkat': 'Belum ada data aset IT pada cakupan unit ini.',
+        'Serial Number': '-',
+        Prosesor: '-',
+        RAM: '-',
+        Storage: '-',
+        'Penanggung Jawab / Lokasi': '-',
+        'Status Kondisi': '-'
+      }],
+      { header: ['No', 'Kode Aset', 'Nama / Jenis Perangkat', 'Serial Number', 'Prosesor', 'RAM', 'Storage', 'Penanggung Jawab / Lokasi', 'Status Kondisi'] }
     );
     wsAssets['!cols'] = [
-      { wch: 5 }, { wch: 16 }, { wch: 16 }, { wch: 28 }, { wch: 20 },
-      { wch: 15 }, { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 14 }, { wch: 18 }
+      { wch: 5 }, { wch: 18 }, { wch: 34 }, { wch: 22 }, { wch: 24 },
+      { wch: 14 }, { wch: 24 }, { wch: 28 }, { wch: 20 }
     ];
     window.XLSX.utils.book_append_sheet(wb, wsAssets, 'Rekap Aset IT');
 
-    const wsEmp = window.XLSX.utils.json_to_sheet(
-      employeeRows.length ? employeeRows : [{ Keterangan: 'Belum ada data karyawan pada cakupan unit ini.' }]
-    );
-    wsEmp['!cols'] = [
-      { wch: 5 }, { wch: 16 }, { wch: 24 }, { wch: 22 }, { wch: 20 },
-      { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 32 }
-    ];
-    window.XLSX.utils.book_append_sheet(wb, wsEmp, 'Data Karyawan');
-
-    const dateStr = this.getTodayDate();
-    window.XLSX.writeFile(wb, `Laporan_Audit_${fileSlug}_${dateStr}.xlsx`);
+    window.XLSX.writeFile(wb, `Laporan_Audit_Aset_${fileSlug}_${dateStr}.xlsx`);
     this.showToast('Laporan Excel (.xlsx) berhasil diunduh.');
   },
 
   exportAuditCSV() {
-    let csv = 'Kode Aset,Kategori,Nama Perangkat,Serial Number,IP Address,MAC Address,Penanggung Jawab / Lokasi,Lokasi / Kebun,Status Barang,Status\n';
-    State.hardware.forEach(h => {
-      csv += [
-        h.kode, 'Master Barang', `${this.getHardwareCategory(h)} - ${h.merek}`,
-        h.sn, h.ip || '-', h.mac || '-', h.pemegang, this.normalizeLocationName(h.lokasi) || '-', h.status_barang || '-', h.status
-      ].map(value => this.csvCell(value)).join(',') + '\n';
+    const { hardware, network } = this.getAuditScopedData();
+    const headers = ['No', 'Kode Aset', 'Nama / Jenis Perangkat', 'Serial Number', 'Prosesor', 'RAM', 'Storage', 'Penanggung Jawab / Lokasi', 'Status Kondisi'];
+    const rows = [...hardware, ...network].map((item, index) => {
+      const isHardware = hardware.includes(item);
+      const specs = this.getAuditAssetSpecs(item);
+      const name = isHardware
+        ? `${this.getHardwareCategory(item)} - ${item.merek || ''}`.trim()
+        : `${item.kategori || ''} - ${item.nama || ''}`.trim();
+      return [
+        index + 1,
+        item.kode || '-',
+        name || '-',
+        item.sn || item.serial_number || '-',
+        specs.prosesor,
+        specs.ram,
+        specs.storage,
+        isHardware ? item.pemegang || this.getHardwareLocation(item) || '-' : item.lokasi || '-',
+        item.status || '-'
+      ];
     });
-    State.network.forEach(n => {
-      csv += [
-        n.kode, 'Network & Server', `${n.kategori} - ${n.nama}`,
-        '-', n.ip || '-', n.mac || '-', n.lokasi, this.normalizeLocationName(n.lokasi) || '-', '-', n.status
-      ].map(value => this.csvCell(value)).join(',') + '\n';
-    });
-    csv += '\n\nData Karyawan & Inventaris IT\n';
-    csv += 'No,NIK/NIP,Nama Karyawan,Jabatan,Departemen/Bagian,Status Karyawan (Entitas/Asal),Masa Jabatan,Tanggal Mulai Menjabat,Akhir Masa Jabatan / Estimasi Pensiun,Status Kepegawaian,Lokasi,Status Inventaris IT,Penjelasan Inventaris IT\n';
-    State.karyawan.forEach((karyawan, index) => {
-      csv += [
-        index + 1, karyawan.nik, karyawan.nama, karyawan.jabatan, this.getKaryawanDepartemen(karyawan),
-        this.getKaryawanStatus(karyawan.status_karyawan), this.getKaryawanTenureExportValue(karyawan),
-        karyawan.tanggal_mulai, karyawan.akhir_jabatan,
-        this.getEmploymentStatusLabel(karyawan.status_jabatan), karyawan.lokasi,
-        karyawan.statusInventaris, karyawan.keteranganInventaris
-      ].map(value => this.csvCell(value)).join(',') + '\n';
-    });
+    const csv = [
+      headers,
+      ...rows
+    ].map(row => row.map(value => this.csvCell(value)).join(',')).join('\n') + '\n';
     this.downloadCSV('Laporan_Audit_Aset_IT_Agrinas.csv', csv);
   },
 
@@ -6574,6 +6687,25 @@ const App = {
           : this.normalizeLocationName(rawChosen);
         this.auditLocationListOpen = false;
         this.renderAuditReport();
+      });
+    }
+
+    const auditReportTabs = document.getElementById('audit-report-tabs');
+    if (auditReportTabs) {
+      auditReportTabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-audit-report-tab]');
+        if (tab) this.setAuditReportTab(tab.dataset.auditReportTab);
+      });
+      auditReportTabs.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const tabs = Array.from(auditReportTabs.querySelectorAll('[data-audit-report-tab]'));
+        const currentIndex = tabs.indexOf(document.activeElement);
+        if (currentIndex < 0) return;
+        e.preventDefault();
+        const direction = e.key === 'ArrowRight' ? 1 : -1;
+        const nextTab = tabs[(currentIndex + direction + tabs.length) % tabs.length];
+        nextTab.focus();
+        this.setAuditReportTab(nextTab.dataset.auditReportTab);
       });
     }
 
