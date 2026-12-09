@@ -1598,6 +1598,21 @@ table {
   border: 1px solid #fecaca;
 }
 
+.import-preview-status-cell {
+  min-width: 150px;
+}
+
+.import-error-reason {
+  display: block;
+  max-width: 220px;
+  margin-top: 4px;
+  color: var(--text-danger);
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+}
+
 @media (max-width: 640px) {
   .import-summary-bar {
     grid-template-columns: 1fr;
