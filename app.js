@@ -200,7 +200,10 @@ const LOCATION_ALIASES = new Map([
   ['cro 6', 'CRO'],
   ['kantor cro', 'CRO'],
   ['regional pontianak', 'CRO'],
-  ['kantor pusat', 'HO']
+  ['kantor pusat', 'HO'],
+  ['head office', 'HO'],
+  ['darmek', 'Darmex'],
+  ['pks darmek', 'PKS Darmex']
 ]);
 const BUILT_IN_LOCATION_NAMES = new Map();
 const addBuiltInLocation = name => {
@@ -324,7 +327,6 @@ const App = {
         this.updateProfileUI(user);
         this.loadUserProfilePhoto(user);
         this.navigateTo(State.assignedKebun ? KEBUN_USER_HOME_VIEW : 'dashboard');
-        await this.seedIfEmpty();
         this.startRealtimeListeners();
         if (this.isITUser(user) && !this.itUnitPrompted) {
           this.openUnitSelectorModal(true);
@@ -477,8 +479,17 @@ const App = {
       if (State.selectedUserUnit && !assignedKebuns.includes(State.selectedUserUnit)) {
         State.selectedUserUnit = '';
       }
-      this.applyDataScope();
-      this.renderAll();
+      if (prevKey !== nextKey && State.unsubscribers.length > 0 && !this._restartingScopedListeners) {
+        this._restartingScopedListeners = true;
+        try {
+          this.startRealtimeListeners();
+        } finally {
+          this._restartingScopedListeners = false;
+        }
+      } else {
+        this.applyDataScope();
+        this.renderAll();
+      }
     }
     this.updateHeaderUnitIndicator(isIT);
     if (this.resolveAllowedView(this.currentView) !== this.currentView) {
@@ -1020,7 +1031,7 @@ const App = {
     if (!confirm(`Hapus ${normalizedEmail} dari daftar Super Admin / Khusus IT?`)) return;
 
     const currentUser = State.user;
-    const currentEmail = currentUser.email || '';
+    const currentEmail = (currentUser && currentUser.email) || '';
     const wasCurrentUserRemoved = currentEmail.trim().toLowerCase() === normalizedEmail;
     try {
       await this.saveAdminEmailList(State.itEmails.filter(adminEmail => adminEmail !== normalizedEmail));
@@ -1347,17 +1358,17 @@ const App = {
     return null;
   },
 
-  // --- SEED DATA MASTER AWAL (HANYA KEBUN & JABATAN) ---
+  // --- SEED DATA MASTER AWAL (HANYA KEBUN & JABATAN, HEMAT KUOTA DARI SNAPSHOT PERTAMA) ---
   // Koleksi operasional (karyawan, hardware, network, kendaraan, kehadiran) TIDAK di-auto-seed
   // agar data uji coba yang sudah dihapus tidak muncul kembali saat refresh.
-  async seedIfEmpty() {
-    if (!this.canManageData()) return;
+  async seedMissingKebunFromSnapshot(docSnaps) {
+    if (this._kebunSeedChecked || !this.canManageData()) return;
+    this._kebunSeedChecked = true;
     try {
-      const bSnap = await getDocs(collection(db, 'kebun'));
       const existingNames = new Set();
       const existingCodes = new Set();
-      bSnap.forEach(docSnap => {
-        const data = docSnap.data() || {};
+      (docSnaps || []).forEach(docSnap => {
+        const data = (docSnap && typeof docSnap.data === 'function' ? docSnap.data() : docSnap) || {};
         const name = this.normalizeLocationName(data.nama_kebun).toLowerCase();
         const code = String(data.kode_kebun || '').trim().toLowerCase();
         if (name) existingNames.add(name);
@@ -1372,16 +1383,23 @@ const App = {
           existingCodes.add(codeKey);
         }
       }
-      if (this.isITUser()) {
-        const jSnap = await getDocs(query(collection(db, 'jabatan'), limit(1)));
-        if (jSnap.empty) {
-          for (const item of DEFAULT_JABATAN) {
-            await addDoc(collection(db, 'jabatan'), { ...item, updatedAt: serverTimestamp() });
-          }
-        }
+    } catch (err) {
+      this._kebunSeedChecked = false;
+      console.error('Gagal menyinkronkan seed Master Kebun:', err);
+    }
+  },
+
+  async seedMissingJabatanFromSnapshot(docSnaps) {
+    if (this._jabatanSeedChecked || !this.isITUser()) return;
+    this._jabatanSeedChecked = true;
+    if (Array.isArray(docSnaps) && docSnaps.length > 0) return;
+    try {
+      for (const item of DEFAULT_JABATAN) {
+        await addDoc(collection(db, 'jabatan'), { ...item, updatedAt: serverTimestamp() });
       }
     } catch (err) {
-      console.error('Gagal melakukan seed awal Firestore:', err);
+      this._jabatanSeedChecked = false;
+      console.error('Gagal menyinkronkan seed Master Jabatan:', err);
     }
   },
 
@@ -1555,6 +1573,7 @@ const App = {
       this.populateKebunUserSelect();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
+      this.seedMissingKebunFromSnapshot(snapshot.docs);
     }, (error) => {
       console.error('Gagal menyinkronkan data kebun:', error);
     });
@@ -1566,6 +1585,7 @@ const App = {
       this.applyDataScope();
       this.renderCurrentView();
       this.renderDataUpdateStamp();
+      this.seedMissingJabatanFromSnapshot(snapshot.docs);
     }, (error) => {
       console.error('Gagal menyinkronkan data jabatan:', error);
     });
@@ -1626,9 +1646,20 @@ const App = {
       State.itEmails = [...DEFAULT_IT_EMAILS];
       State.adminEmails = [...DEFAULT_IT_EMAILS];
       State.editEmails = [...DEFAULT_EDIT_EMAILS];
+      State.userRoles = { ...DEFAULT_USER_ROLES };
       State.kebunUsers = { ...DEFAULT_KEBUN_USERS };
       State.kebunEditEmails = [...DEFAULT_KEBUN_EDIT_EMAILS];
       this.itUnitPrompted = false;
+      this._kebunSeedChecked = false;
+      this._jabatanSeedChecked = false;
+      this.hardwareFilter = 'all';
+      this.networkFilter = 'all';
+      this.hardwareStatusFilter = 'all';
+      this.hardwareLocationFilter = 'all';
+      this.networkStatusFilter = 'all';
+      this.inventoryCategoryFilter = 'all';
+      this.auditLocationFilter = 'all';
+      this.auditLocationListOpen = false;
       document.body.classList.remove('role-user-kebun', 'role-unit-editor', 'role-non-it');
       this.updateHeaderUnitIndicator(false);
       this.closeModal('modal-select-unit');
@@ -1926,11 +1957,12 @@ const App = {
   renderKaryawanTenure(karyawan) {
     const startDate = karyawan.tanggal_mulai ? this.formatDate(karyawan.tanggal_mulai) : '-';
     const summary = this.getTenureSummary(karyawan);
+    const escapedSummary = this.escape(summary);
     const endLine = karyawan.akhir_jabatan
       ? `Selesai / Pensiun: ${this.formatDate(karyawan.akhir_jabatan)}`
-      : summary;
+      : escapedSummary;
     const summaryLine = karyawan.akhir_jabatan
-      ? `<div class="employee-tenure-summary${summary.includes('Peringatan:') ? ' is-warning' : ''}">${summary}</div>`
+      ? `<div class="employee-tenure-summary${summary.includes('Peringatan:') ? ' is-warning' : ''}">${escapedSummary}</div>`
       : '';
     return `
       <div class="employee-tenure-start">Mulai: ${startDate}</div>
@@ -3007,7 +3039,7 @@ const App = {
   },
 
   getStatusBarangBadge(statusBarang) {
-    const val = String(statusBarang || '').trim();
+    const val = this.normalizeImportedStatusBarang(statusBarang);
     if (!val) return '<span style="color: var(--text-muted);">-</span>';
     const lower = val.toLowerCase();
     const cls = lower === 'apn'
@@ -3203,7 +3235,7 @@ const App = {
       }
       document.getElementById('hardware-lokasi').value = existingLokasi;
       document.getElementById('hardware-status').value = hardware.status;
-      document.getElementById('hardware-status-barang').value = hardware.status_barang || '';
+      document.getElementById('hardware-status-barang').value = this.normalizeImportedStatusBarang(hardware.status_barang) || '';
       document.getElementById('hardware-tahun').value = hardware.tahun || '';
       document.getElementById('hardware-prosesor').value = hardware.prosesor || '';
       document.getElementById('hardware-ram').value = hardware.ram || '';
@@ -3254,7 +3286,7 @@ const App = {
       pemegang,
       lokasi,
       status: document.getElementById('hardware-status').value,
-      status_barang: document.getElementById('hardware-status-barang').value.trim(),
+      status_barang: this.normalizeImportedStatusBarang(document.getElementById('hardware-status-barang').value) || '',
       tahun: parseInt(document.getElementById('hardware-tahun').value, 10) || new Date().getFullYear(),
       prosesor: hideSpecs ? '' : document.getElementById('hardware-prosesor').value.trim(),
       ram: hideSpecs ? '' : document.getElementById('hardware-ram').value.trim(),
@@ -3476,7 +3508,7 @@ const App = {
       const matchLocation = this.matchesLocationFilter(itemLocation, locationFilter);
       const matchCategory = category === 'all' || this.getHardwareCategory(item).toLowerCase() === category.toLowerCase();
       const searchable = [
-        item.kode, item.jenis, item.merek, item.pemegang, itemLocation,
+        item.kode, item.jenis, item.merek, item.sn, item.status_barang, item.pemegang, itemLocation,
         item.prosesor, item.ram, item.penyimpanan, item.ip, item.keterangan_teknis,
         employee && employee.nama, employee && this.normalizeLocationName(employee.lokasi),
         employee && this.getKaryawanDepartemen(employee),
@@ -3544,7 +3576,7 @@ const App = {
         const matchEmp = [emp.nama, emp.nik, emp.jabatan, this.normalizeLocationName(emp.lokasi), this.getKaryawanDepartemen(emp)]
           .some(value => norm(value).includes(keyword));
         const matchAsset = assets.some(item =>
-          [item.kode, item.jenis, item.merek, item.sn, item.prosesor, item.ram, item.penyimpanan, item.ip, item.keterangan_teknis]
+          [item.kode, item.jenis, item.merek, item.sn, item.status_barang, item.prosesor, item.ram, item.penyimpanan, item.ip, item.keterangan_teknis]
             .some(value => norm(value).includes(keyword))
         );
         return matchEmp || matchAsset;
@@ -3650,9 +3682,11 @@ const App = {
       'inventory-detail-notes': item.keterangan_teknis
     };
     Object.entries(detailValues).forEach(([elementId, value]) => {
-      document.getElementById(elementId).textContent = value || '-';
+      const el = document.getElementById(elementId);
+      if (el) el.textContent = value || '-';
     });
-    document.getElementById('inventory-detail-condition').innerHTML = this.getInventoryConditionBadge(item.status);
+    const detailCondEl = document.getElementById('inventory-detail-condition');
+    if (detailCondEl) detailCondEl.innerHTML = this.getInventoryConditionBadge(item.status);
     const detailStatusBarangEl = document.getElementById('inventory-detail-status-barang');
     if (detailStatusBarangEl) {
       detailStatusBarangEl.innerHTML = this.getStatusBarangBadge(item.status_barang);
@@ -3666,7 +3700,8 @@ const App = {
       const el = document.getElementById(groupId);
       if (el) el.style.display = hideSpecs ? 'none' : '';
     });
-    document.getElementById('btn-inventory-detail-qr').dataset.assetId = item.id;
+    const qrBtn = document.getElementById('btn-inventory-detail-qr');
+    if (qrBtn) qrBtn.dataset.assetId = item.id;
     this.openModal('modal-inventaris-detail');
   },
 
@@ -4057,18 +4092,28 @@ const App = {
     if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('kendaraan-id').value;
     const pemegangKendaraan = document.getElementById('kendaraan-pemegang').value;
+    if (!pemegangKendaraan) {
+      this.showToast('Pemegang / Penanggung Jawab kendaraan wajib dipilih.', 'warning');
+      return;
+    }
+    const existingKendaraan = id ? State.kendaraan.find(item => item.id === id) : null;
     const empKendaraan = State.karyawan.find(k =>
       String(k.nama || '').trim().toLowerCase() === String(pemegangKendaraan || '').trim().toLowerCase()
     );
-    const lokasiKendaraan = empKendaraan && empKendaraan.lokasi
-      ? this.normalizeLocationName(empKendaraan.lokasi)
-      : '';
+    const fallbackLokasi = existingKendaraan && existingKendaraan.lokasi
+      ? existingKendaraan.lokasi
+      : (this.isUnitEditor()
+          ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
+          : (this.isITUser() && State.itSelectedUnit ? State.itSelectedUnit : ''));
+    const lokasiKendaraan = this.normalizeLocationName(
+      (empKendaraan && empKendaraan.lokasi) || fallbackLokasi
+    );
     if (!this.validateUnitEditorLocation(lokasiKendaraan)) return;
     const payload = {
       no_polisi: document.getElementById('kendaraan-no-polisi').value.trim().toUpperCase(),
       jenis: document.getElementById('kendaraan-jenis').value,
       merk_tipe: document.getElementById('kendaraan-merk-tipe').value.trim(),
-      tahun: Number(document.getElementById('kendaraan-tahun').value),
+      tahun: Number(document.getElementById('kendaraan-tahun').value) || new Date().getFullYear(),
       pemegang: pemegangKendaraan,
       lokasi: lokasiKendaraan,
       jatuh_tempo_stnk: document.getElementById('kendaraan-jatuh-tempo').value,
@@ -4188,18 +4233,30 @@ const App = {
     if (!this.requireOperationalMutate()) return;
     const id = document.getElementById('kehadiran-id').value;
     const employeeSelect = document.getElementById('kehadiran-karyawan');
-    const selectedEmployee = employeeSelect.options[employeeSelect.selectedIndex];
+    const selectedEmployee = employeeSelect && employeeSelect.selectedIndex >= 0
+      ? employeeSelect.options[employeeSelect.selectedIndex]
+      : null;
+    if (!employeeSelect || !employeeSelect.value || !selectedEmployee) {
+      this.showToast('Pilih karyawan terlebih dahulu.', 'warning');
+      return;
+    }
     const status = document.getElementById('kehadiran-status').value;
+    const existingKehadiran = id ? State.kehadiran.find(item => item.id === id) : null;
     const empKehadiran = State.karyawan.find(k => k.id === employeeSelect.value);
-    const lokasiKehadiran = empKehadiran && empKehadiran.lokasi
-      ? this.normalizeLocationName(empKehadiran.lokasi)
-      : '';
+    const fallbackLokasi = existingKehadiran && existingKehadiran.lokasi
+      ? existingKehadiran.lokasi
+      : (this.isUnitEditor()
+          ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
+          : (this.isITUser() && State.itSelectedUnit ? State.itSelectedUnit : ''));
+    const lokasiKehadiran = this.normalizeLocationName(
+      (empKehadiran && empKehadiran.lokasi) || fallbackLokasi
+    );
     if (!this.validateUnitEditorLocation(lokasiKehadiran)) return;
     const payload = {
       tanggal: document.getElementById('kehadiran-tanggal').value,
       karyawan_id: employeeSelect.value,
-      nama_karyawan: selectedEmployee.dataset.name || '',
-      nik_karyawan: selectedEmployee.dataset.nik || '',
+      nama_karyawan: selectedEmployee.dataset.name || (empKehadiran && empKehadiran.nama) || '',
+      nik_karyawan: selectedEmployee.dataset.nik || (empKehadiran && empKehadiran.nik) || '',
       lokasi: lokasiKehadiran,
       status,
       jam_masuk: status === 'Hadir' ? document.getElementById('kehadiran-jam-masuk').value : '',
@@ -4546,9 +4603,8 @@ const App = {
   },
 
   getAuditAssetSpecs(item) {
-    const type = String(item.jenis || item.kategori || '').trim().toLowerCase();
-    const isComputer = ['laptop', 'pc', 'pc desktop', 'pc server', 'server'].includes(type);
-    if (!isComputer) {
+    const type = String(item.jenis || item.kategori || '').trim();
+    if (!type || this.isNonComputerHardwareCategory(type)) {
       return { prosesor: '-', ram: '-', storage: '-' };
     }
     return {
@@ -4588,6 +4644,23 @@ const App = {
     return `"${text.replace(/"/g, '""')}"`;
   },
 
+  excelCell(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const text = String(value == null ? '' : value);
+    if (text !== '-' && /^[=+\-@\t\r]/.test(text)) return `'${text}`;
+    return text;
+  },
+
+  sanitizeExcelRows(rows) {
+    return (rows || []).map(row => {
+      const safeRow = {};
+      Object.entries(row || {}).forEach(([key, val]) => {
+        safeRow[key] = this.excelCell(val);
+      });
+      return safeRow;
+    });
+  },
+
   exportKaryawanCSV() {
     let csv = 'No,NIK/NIP,Nama Karyawan,Jabatan,Departemen/Bagian,Status Karyawan (Entitas/Asal),Masa Jabatan,Tanggal Mulai Menjabat,Akhir Masa Jabatan / Estimasi Pensiun,Status Kepegawaian,Lokasi,Status Inventaris IT,Penjelasan Inventaris IT\n';
     State.karyawan.forEach((k, idx) => {
@@ -4608,7 +4681,7 @@ const App = {
     items.forEach(h => {
       csv += [
         h.kode, this.getHardwareCategory(h), h.merek, this.normalizeLocationName(h.lokasi) || '-',
-        h.status_barang || '-', h.sn, h.mac || '-', h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
+        this.normalizeImportedStatusBarang(h.status_barang) || '-', h.sn, h.mac || '-', h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
         h.prosesor, h.ram, h.penyimpanan, h.keterangan_teknis
       ].map(value => this.csvCell(value)).join(',') + '\n';
     });
@@ -4653,7 +4726,7 @@ const App = {
     }));
 
     const wb = window.XLSX.utils.book_new();
-    const ws = window.XLSX.utils.json_to_sheet(rows, { header: headers });
+    const ws = window.XLSX.utils.json_to_sheet(this.sanitizeExcelRows(rows), { header: headers });
     ws['!cols'] = [
       { wch: 5 }, { wch: 18 }, { wch: 24 }, { wch: 22 }, { wch: 20 },
       { wch: 18 }, { wch: 22 }, { wch: 22 }, { wch: 20 }, { wch: 20 },
@@ -4700,7 +4773,7 @@ const App = {
       'Merek & Tipe': h.merek || '',
       'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '',
       'Tahun Perolehan': h.tahun || h.tahun_perolehan || '',
-      'Status Barang': h.status_barang || '',
+      'Status Barang': this.normalizeImportedStatusBarang(h.status_barang) || '',
       Kondisi: h.status || '',
       'Serial Number': h.sn || '',
       'MAC Address': h.mac || '-',
@@ -4712,7 +4785,7 @@ const App = {
     }));
 
     const wb = window.XLSX.utils.book_new();
-    const ws = window.XLSX.utils.json_to_sheet(rows, { header: headers });
+    const ws = window.XLSX.utils.json_to_sheet(this.sanitizeExcelRows(rows), { header: headers });
     ws['!cols'] = [
       { wch: 5 }, { wch: 16 }, { wch: 16 }, { wch: 24 }, { wch: 18 },
       { wch: 15 }, { wch: 14 }, { wch: 16 }, { wch: 20 }, { wch: 18 }, { wch: 22 },
@@ -4751,31 +4824,87 @@ const App = {
   pickExcelField(normRow, aliases) {
     for (const alias of aliases) {
       if (Object.prototype.hasOwnProperty.call(normRow, alias)) {
-        return { present: true, raw: normRow[alias], text: String(normRow[alias] == null ? '' : normRow[alias]).trim() };
+        let text = String(normRow[alias] == null ? '' : normRow[alias]).trim();
+        // Lepas tanda kutip pelindung formula ('=, '+, '-, '@) hasil ekspor agar round-trip tetap murni
+        if (/^'[=+\-@\t\r]/.test(text)) text = text.slice(1).trim();
+        return { present: true, raw: normRow[alias], text };
       }
     }
     return { present: false, raw: undefined, text: '' };
   },
 
+  resolveImportedLocation(rawInput, fallbackLokasi = '') {
+    const cleanRaw = rawInput === '-' ? '' : String(rawInput || '').trim().replace(/\s+/g, ' ');
+    const assignedLocations = this.isUnitEditor() ? this.getAssignedKebuns() : [];
+    const kebunDocs = [
+      ...DEFAULT_KEBUN,
+      ...(Array.isArray(Raw.kebun) ? Raw.kebun : []),
+      ...(Array.isArray(State.kebun) ? State.kebun : [])
+    ];
+    let candidate = cleanRaw;
+    if (candidate) {
+      const codeMatch = kebunDocs.find(item =>
+        String((item && item.kode_kebun) || '').trim().toLowerCase() === candidate.toLowerCase()
+      );
+      if (codeMatch && codeMatch.nama_kebun) {
+        candidate = codeMatch.nama_kebun;
+      }
+    }
+    const normalized = this.normalizeLocationName(candidate || fallbackLokasi);
+    const knownNames = [
+      ...kebunDocs.map(item => item && item.nama_kebun).filter(Boolean),
+      ...assignedLocations
+    ];
+    const matchedName = knownNames.find(name =>
+      this.normalizeLocationName(name).toLowerCase() === normalized.toLowerCase()
+    );
+    return {
+      raw: cleanRaw,
+      lokasi: matchedName ? this.normalizeLocationName(matchedName) : normalized,
+      isKnown: !cleanRaw || Boolean(matchedName)
+    };
+  },
+
   parseExcelDateValue(rawVal) {
     if (rawVal == null || rawVal === '') return '';
-    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 1000) {
+    if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
+      return rawVal.toISOString().slice(0, 10);
+    }
+    const asNum = typeof rawVal === 'number'
+      ? rawVal
+      : (/^\d{4,6}(?:\.\d+)?$/.test(String(rawVal).trim()) ? Number(String(rawVal).trim()) : NaN);
+    if (Number.isFinite(asNum) && asNum > 1000 && asNum < 2958465) {
       if (window.XLSX && window.XLSX.SSF && typeof window.XLSX.SSF.parse_date_code === 'function') {
-        const parsed = window.XLSX.SSF.parse_date_code(rawVal);
+        const parsed = window.XLSX.SSF.parse_date_code(asNum);
         if (parsed && parsed.y && parsed.m && parsed.d) {
           return `${String(parsed.y).padStart(4, '0')}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
         }
       }
-      const utcDays = Math.floor(rawVal - 25569);
+      const utcDays = Math.floor(asNum - 25569);
       const d = new Date(utcDays * 86400 * 1000);
       if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
     }
-    const text = String(rawVal).trim();
+    let text = String(rawVal).trim();
+    if (/^'[=+\-@\t\r]/.test(text)) text = text.slice(1).trim();
     if (!text || text === '-') return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-    const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    const formatYmd = (y, m, d) => {
+      const yn = Number(y);
+      const mn = Number(m);
+      const dn = Number(d);
+      if (yn < 1900 || yn > 2199 || mn < 1 || mn > 12 || dn < 1 || dn > 31) return '';
+      return `${String(yn).padStart(4, '0')}-${String(mn).padStart(2, '0')}-${String(dn).padStart(2, '0')}`;
+    };
+    const ymd = text.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/);
+    if (ymd) {
+      return formatYmd(ymd[1], ymd[2], ymd[3]) || text;
+    }
+    const dmy = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
     if (dmy) {
-      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+      const p1 = Number(dmy[1]);
+      const p2 = Number(dmy[2]);
+      const day = p2 > 12 && p1 <= 12 ? p2 : p1;
+      const month = p2 > 12 && p1 <= 12 ? p1 : p2;
+      return formatYmd(dmy[3], month, day) || text;
     }
     return text;
   },
@@ -4865,21 +4994,9 @@ const App = {
       if (nik) {
         existing = existingList.find(k => String(k.nik || '').trim().toLowerCase() === nik.toLowerCase()) || null;
       }
-      const rawLokasi = cleanPlaceholder(lokasiF.text);
-      const normalizedLokasi = this.normalizeLocationName(rawLokasi || (existing ? existing.lokasi : ''));
-      const assignedLocations = isUnitEditor ? this.getAssignedKebuns() : [];
-      const knownLocations = [
-        ...DEFAULT_KEBUN.map(item => item.nama_kebun),
-        ...(Array.isArray(Raw.kebun) ? Raw.kebun.map(item => item.nama_kebun) : []),
-        ...(Array.isArray(State.kebun) ? State.kebun.map(item => item.nama_kebun) : []),
-        ...assignedLocations
-      ];
-      const matchedLocation = knownLocations.find(name =>
-        this.normalizeLocationName(name).toLowerCase() === normalizedLokasi.toLowerCase()
-      );
-      const lokasi = matchedLocation
-        ? this.normalizeLocationName(matchedLocation)
-        : normalizedLokasi;
+      const locInfo = this.resolveImportedLocation(lokasiF.text, existing ? existing.lokasi : '');
+      const rawLokasi = locInfo.raw;
+      const lokasi = locInfo.lokasi;
       if (!existing && nama) {
         existing = existingList.find(k =>
           String(k.nama || '').trim().toLowerCase() === nama.toLowerCase() &&
@@ -4897,7 +5014,7 @@ const App = {
       };
 
       if (!nama) return fail('Nama Karyawan wajib diisi');
-      if (rawLokasi && !matchedLocation) {
+      if (rawLokasi && !locInfo.isKnown) {
         return fail(`Lokasi "${rawLokasi}" tidak ditemukan di Master Kebun.`);
       }
       const nameLocKey = `${nama.toLowerCase()}|${lokasi.toLowerCase()}`;
@@ -5045,7 +5162,8 @@ const App = {
         : null;
       const jenis = cleanPlaceholder(jenisF.text) || (existing ? existing.jenis || '' : '');
       const merek = cleanPlaceholder(merekF.text) || (existing ? existing.merek || '' : '');
-      const lokasi = this.normalizeLocationName(cleanPlaceholder(lokasiF.text) || (existing ? existing.lokasi || '' : ''));
+      const locInfo = this.resolveImportedLocation(lokasiF.text, existing ? existing.lokasi || '' : '');
+      const lokasi = locInfo.lokasi;
 
       const fail = reason => {
         items.push({
@@ -5067,6 +5185,9 @@ const App = {
       if (!jenis) return fail('Jenis Barang wajib diisi');
       if (!merek) return fail('Merek & Tipe wajib diisi');
       if (!lokasi) return fail('Lokasi / Kebun wajib diisi');
+      if (locInfo.raw && !locInfo.isKnown) {
+        return fail(`Lokasi "${locInfo.raw}" tidak ditemukan di Master Kebun.`);
+      }
 
       if (isUnitEditor) {
         if (!assignedLower.includes(lokasi.toLowerCase())) {
@@ -5336,7 +5457,7 @@ const App = {
           'Aset IT': employee.aset
         }));
       const wsEmployees = window.XLSX.utils.json_to_sheet(
-        employeeRows.length ? employeeRows : [{
+        this.sanitizeExcelRows(employeeRows.length ? employeeRows : [{
           No: '-',
           'NIK / ID Karyawan': '-',
           'Nama Karyawan': 'Belum ada data karyawan pada cakupan unit ini.',
@@ -5347,7 +5468,7 @@ const App = {
           'Status Entitas': '-',
           'Status Inventaris IT': '-',
           'Aset IT': '-'
-        }],
+        }]),
         { header: employeeHeaders }
       );
       wsEmployees['!cols'] = [
@@ -5399,7 +5520,7 @@ const App = {
     });
 
     const wsAssets = window.XLSX.utils.json_to_sheet(
-      assetRows.length ? assetRows : [{
+      this.sanitizeExcelRows(assetRows.length ? assetRows : [{
         No: '-',
         'Kode Aset': '-',
         'Nama / Jenis Perangkat': 'Belum ada data aset IT pada cakupan unit ini.',
@@ -5410,7 +5531,7 @@ const App = {
         'Penanggung Jawab / Lokasi': '-',
         'Status Barang': '-',
         'Status Kondisi': '-'
-      }],
+      }]),
       { header: assetHeaders }
     );
     wsAssets['!cols'] = [
@@ -5525,10 +5646,16 @@ const App = {
     }
   },
 
-  // --- UBAH FOTO PROFIL (KOMPRESI CANVAS 200x200 & SIMPAN KE FIRESTORE) ---
+  // --- UBAH FOTO PROFIL (KOMPRESI CANVAS & SIMPAN KE FIRESTORE) ---
+  isValidAvatarDataUri(photoData) {
+    return typeof photoData === 'string' &&
+      photoData.length <= 350000 &&
+      /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(photoData);
+  },
+
   renderAvatarElement(el, photoData, initial = 'A') {
     if (!el) return;
-    const isValidPhoto = typeof photoData === 'string' && photoData.startsWith('data:image/');
+    const isValidPhoto = this.isValidAvatarDataUri(photoData);
     el.classList.toggle('has-photo', isValidPhoto);
     el.textContent = '';
     if (isValidPhoto) {
@@ -5543,7 +5670,7 @@ const App = {
 
   openAvatarLightbox(photoOverride = '') {
     const src = photoOverride || this.pendingAvatarData || State.userPhotoData;
-    if (typeof src !== 'string' || !src.startsWith('data:image/')) return;
+    if (!this.isValidAvatarDataUri(src)) return;
     const img = document.getElementById('avatar-lightbox-img');
     const caption = document.getElementById('avatar-lightbox-caption');
     const nameEl = document.getElementById('header-user-name');
@@ -5749,7 +5876,7 @@ const App = {
   // --- PENGATURAN (BACKUP, RESTORE & PROFIL FIREBASE) ---
   async saveProfile(e) {
     e.preventDefault();
-    if (!State.user) return;
+    if (!this.requireIT() || !State.user) return;
 
     const newName = document.getElementById('settings-name').value.trim();
     const newPass = document.getElementById('settings-password').value.trim();
@@ -5777,16 +5904,17 @@ const App = {
 
   backupDatabase() {
     if (!this.requireAdmin()) return;
+    const pickAll = key => (Array.isArray(Raw[key]) && Raw[key].length ? Raw[key] : State[key]);
     const json = JSON.stringify({
       version: '2.0-firebase',
       exportedAt: new Date().toISOString(),
-      karyawan: State.karyawan,
-      hardware: State.hardware,
-      network: State.network,
-      kendaraan: State.kendaraan,
-      kehadiran: State.kehadiran,
-      kebun: State.kebun,
-      jabatan: State.jabatan
+      karyawan: pickAll('karyawan'),
+      hardware: pickAll('hardware'),
+      network: pickAll('network'),
+      kendaraan: pickAll('kendaraan'),
+      kehadiran: pickAll('kehadiran'),
+      kebun: pickAll('kebun'),
+      jabatan: pickAll('jabatan')
     }, null, 2);
 
     const date = new Date().toISOString().slice(0, 10);
@@ -5916,12 +6044,10 @@ const App = {
     );
 
     const matchedHardware = State.hardware.filter(item =>
-      (item.kode || '').toLowerCase().includes(k) ||
-      (item.jenis || '').toLowerCase().includes(k) ||
-      (item.merek || '').toLowerCase().includes(k) ||
-      (item.sn || '').toLowerCase().includes(k) ||
-      (item.mac || '').toLowerCase().includes(k) ||
-      (item.pemegang || '').toLowerCase().includes(k)
+      [
+        item.kode, item.jenis, item.merek, item.sn, item.mac, item.pemegang,
+        this.normalizeLocationName(item.lokasi), item.status_barang
+      ].some(value => String(value || '').toLowerCase().includes(k))
     );
 
     const matchedNetwork = State.network.filter(item =>
@@ -6220,11 +6346,11 @@ const App = {
   },
 
   async logActivity(action, collectionName, itemName) {
-    if (!this.canMutateOperationalData()) return;
+    if (!this.canMutateOperationalData() || !State.user) return;
     try {
       await addDoc(collection(db, 'activity_logs'), {
         timestamp: Date.now(),
-        actor: State.user.email || ADMIN_EMAIL,
+        actor: (State.user && State.user.email) || ADMIN_EMAIL,
         action,
         collection: collectionName,
         item: itemName
@@ -6395,7 +6521,7 @@ const App = {
   },
 
   escape(text) {
-    if (!text) return '';
+    if (text === null || text === undefined) return '';
     return String(text).replace(/[&<>"']/g, m => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));

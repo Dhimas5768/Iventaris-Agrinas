@@ -9,12 +9,16 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
+    function rolesExists() {
+      return exists(/databases/$(database)/documents/settings/roles);
+    }
+
     function rolesDoc() {
       return get(/databases/$(database)/documents/settings/roles).data;
     }
 
     function userRoleName() {
-      return ('userRoles' in rolesDoc() && rolesDoc().userRoles is map && userEmail() in rolesDoc().userRoles)
+      return (rolesExists() && 'userRoles' in rolesDoc() && rolesDoc().userRoles is map && userEmail() in rolesDoc().userRoles)
         ? rolesDoc().userRoles[userEmail()]
         : '';
     }
@@ -23,8 +27,8 @@ service cloud.firestore {
     function isIT() {
       return isSignedIn() && (
         userEmail() == 'admin@agrinas.co.id' ||
-        ('itEmails' in rolesDoc() && rolesDoc().itEmails is list && userEmail() in rolesDoc().itEmails) ||
-        ('adminEmails' in rolesDoc() && rolesDoc().adminEmails is list && userEmail() in rolesDoc().adminEmails) ||
+        (rolesExists() && 'itEmails' in rolesDoc() && rolesDoc().itEmails is list && userEmail() in rolesDoc().itEmails) ||
+        (rolesExists() && 'adminEmails' in rolesDoc() && rolesDoc().adminEmails is list && userEmail() in rolesDoc().adminEmails) ||
         userRoleName() in ['Admin Agrinas', 'IT / Admin IT']
       );
     }
@@ -33,11 +37,11 @@ service cloud.firestore {
     function isEditRole() {
       return isSignedIn() && (
         isIT() ||
-        userEmail() == 'elvis@agrinas.co.id' ||
-        ('editEmails' in rolesDoc() && rolesDoc().editEmails is list && userEmail() in rolesDoc().editEmails) ||
+        userEmail() in ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elvis@agrinas.co.id'] ||
+        (rolesExists() && 'editEmails' in rolesDoc() && rolesDoc().editEmails is list && userEmail() in rolesDoc().editEmails) ||
         userRoleName() in [
           'Pimpinan', 'HRD', 'Manajer IT', 'Koordinator', 'Admin Produksi', 'Admin Payroll', 'Admin Tanaman',
-          'Asisten Keuangan', 'Asisten Keuangan PKS', 'Manager Unit Pabrik', 'Asset Keuangan'
+          'Asisten Keuangan', 'Asisten Keuangan PKS', 'Manager Unit Pabrik', 'Distrik Manager', 'Asset Keuangan'
         ]
       );
     }
@@ -61,18 +65,38 @@ service cloud.firestore {
         : [];
     }
 
+    function hasFirestoreKebunEntry() {
+      return rolesExists()
+        && 'kebunUsers' in rolesDoc()
+        && rolesDoc().kebunUsers is map
+        && userEmail() in rolesDoc().kebunUsers;
+    }
+
     function rawFirestoreKebunList() {
       return rolesDoc().kebunUsers[userEmail()] is list
         ? rolesDoc().kebunUsers[userEmail()]
-        : [rolesDoc().kebunUsers[userEmail()]];
+        : (rolesDoc().kebunUsers[userEmail()] is string && rolesDoc().kebunUsers[userEmail()] != ''
+            ? [rolesDoc().kebunUsers[userEmail()]]
+            : []);
+    }
+
+    function withLegacyNormalizedKebuns(units) {
+      return ('Darmek' in units || 'PKS Darmek' in units)
+        ? units.concat(['Darmex', 'PKS Darmex'])
+        : units;
     }
 
     function assignedKebuns() {
-      return ('kebunUsers' in rolesDoc() && rolesDoc().kebunUsers is map && userEmail() in rolesDoc().kebunUsers)
-        ? ((userEmail() == 'agung@agrinas.co.id' || userEmail() == 'pks@agrinas.co.id') && !('PKS WHS' in rawFirestoreKebunList())
-            ? rawFirestoreKebunList().concat(['PKS WHS'])
-            : rawFirestoreKebunList())
-        : defaultKebuns();
+      return !isSignedIn() ? []
+        : hasFirestoreKebunEntry()
+          ? withLegacyNormalizedKebuns(
+              userEmail() == 'pks@agrinas.co.id'
+                ? rawFirestoreKebunList().concat(defaultKebuns())
+                : (userEmail() == 'agung@agrinas.co.id' && !('PKS WHS' in rawFirestoreKebunList())
+                    ? rawFirestoreKebunList().concat(['PKS WHS'])
+                    : rawFirestoreKebunList())
+            )
+          : defaultKebuns();
     }
 
     function isKebunUser() {
@@ -83,8 +107,12 @@ service cloud.firestore {
     function isUnitEditor() {
       return isKebunUser() && (
         userEmail() in ['faisal@agrinas.co.id', 'kaunen@agrinas.co.id', 'deri@agrinas.co.id', 'agung@agrinas.co.id'] ||
-        ('kebunEditEmails' in rolesDoc() && rolesDoc().kebunEditEmails is list && userEmail() in rolesDoc().kebunEditEmails)
+        (rolesExists() && 'kebunEditEmails' in rolesDoc() && rolesDoc().kebunEditEmails is list && userEmail() in rolesDoc().kebunEditEmails)
       );
+    }
+
+    function hasAssignedField(data, field) {
+      return (field in data) && (data[field] is string) && (data[field] in assignedKebuns());
     }
 
     // Pengaturan (roles & IT support) -> hanya Khusus IT yang boleh ubah
@@ -101,23 +129,23 @@ service cloud.firestore {
 
     // Master Kebun
     match /kebun/{docId} {
-      allow read: if isEditRole() || (isKebunUser() && resource.data.nama_kebun in assignedKebuns());
+      allow read: if isEditRole() || (isKebunUser() && hasAssignedField(resource.data, 'nama_kebun'));
       allow write: if isEditRole();
     }
 
     // Data Operasional (Karyawan, Hardware, Network, Kendaraan, Kehadiran)
     match /{col}/{docId} {
       allow read: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
-        isEditRole() || (isKebunUser() && resource.data.lokasi in assignedKebuns())
+        isEditRole() || (isKebunUser() && hasAssignedField(resource.data, 'lokasi'))
       );
       allow create: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
-        isEditRole() || (isUnitEditor() && request.resource.data.lokasi in assignedKebuns())
+        isEditRole() || (isUnitEditor() && hasAssignedField(request.resource.data, 'lokasi'))
       );
       allow update: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
         isEditRole() || (
           isUnitEditor() &&
-          resource.data.lokasi in assignedKebuns() &&
-          request.resource.data.lokasi in assignedKebuns()
+          hasAssignedField(resource.data, 'lokasi') &&
+          hasAssignedField(request.resource.data, 'lokasi')
         )
       );
       allow delete: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && isEditRole();
@@ -130,10 +158,19 @@ service cloud.firestore {
       allow update, delete: if isIT();
     }
 
-    // Foto Profil User
+    // Foto Profil User (hanya pemilik akun atau IT, skema & ukuran dibatasi)
     match /user_profiles/{emailKey} {
-      allow read: if isSignedIn();
-     allow write: if isSignedIn() && (userEmail() == emailKey.lower() || isIT());
+      allow read: if isSignedIn() && (userEmail() == emailKey.lower() || isIT());
+      allow delete: if isSignedIn() && (userEmail() == emailKey.lower() || isIT());
+      allow create, update: if isSignedIn()
+        && (userEmail() == emailKey.lower() || isIT())
+        && request.resource.data.keys().hasOnly(['photoData', 'updatedAt'])
+        && request.resource.data.photoData is string
+        && request.resource.data.photoData.size() <= 350000
+        && (
+          request.resource.data.photoData == '' ||
+          request.resource.data.photoData.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
     }
   }
 }
