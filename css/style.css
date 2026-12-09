@@ -5611,23 +5611,23 @@ body.navigation-progress::before {
   #view-audit .audit-assets-table th:nth-child(1),
   #view-audit .audit-assets-table td:nth-child(1) { width: 3.5% !important; text-align: center !important; }
   #view-audit .audit-assets-table th:nth-child(2),
-  #view-audit .audit-assets-table td:nth-child(2) { width: 10.5% !important; }
+  #view-audit .audit-assets-table td:nth-child(2) { width: 10% !important; }
   #view-audit .audit-assets-table th:nth-child(3),
-  #view-audit .audit-assets-table td:nth-child(3) { width: 17% !important; }
+  #view-audit .audit-assets-table td:nth-child(3) { width: 16.5% !important; }
   #view-audit .audit-assets-table th:nth-child(4),
-  #view-audit .audit-assets-table td:nth-child(4) { width: 12% !important; }
+  #view-audit .audit-assets-table td:nth-child(4) { width: 11.5% !important; }
   #view-audit .audit-assets-table th:nth-child(5),
-  #view-audit .audit-assets-table td:nth-child(5) { width: 11.5% !important; }
+  #view-audit .audit-assets-table td:nth-child(5) { width: 11% !important; }
   #view-audit .audit-assets-table th:nth-child(6),
-  #view-audit .audit-assets-table td:nth-child(6) { width: 7% !important; }
+  #view-audit .audit-assets-table td:nth-child(6) { width: 6.5% !important; }
   #view-audit .audit-assets-table th:nth-child(7),
-  #view-audit .audit-assets-table td:nth-child(7) { width: 10% !important; }
+  #view-audit .audit-assets-table td:nth-child(7) { width: 9.5% !important; }
   #view-audit .audit-assets-table th:nth-child(8),
   #view-audit .audit-assets-table td:nth-child(8) { width: 12.5% !important; }
   #view-audit .audit-assets-table th:nth-child(9),
-  #view-audit .audit-assets-table td:nth-child(9) { width: 8% !important; text-align: center !important; }
+  #view-audit .audit-assets-table td:nth-child(9) { width: 8.5% !important; text-align: center !important; }
   #view-audit .audit-assets-table th:nth-child(10),
-  #view-audit .audit-assets-table td:nth-child(10) { width: 8% !important; text-align: center !important; }
+  #view-audit .audit-assets-table td:nth-child(10) { width: 10.5% !important; text-align: center !important; }
 
   #view-audit .audit-assets-table th,
   #view-audit .audit-assets-table td,
