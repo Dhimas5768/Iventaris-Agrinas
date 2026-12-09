@@ -193,6 +193,24 @@ const DEFAULT_KEBUN = [
   { kode_kebun: 'GDG-IP', nama_kebun: 'Gudang Interport', kategori: 'Fasilitas' }
 ];
 
+const LOCATION_ALIASES = new Map([
+  ['kantor besar ledo', 'KBL'],
+  ['kantor besar', 'KBL'],
+  ['kantor regional', 'CRO'],
+  ['cro 6', 'CRO'],
+  ['kantor cro', 'CRO'],
+  ['regional pontianak', 'CRO'],
+  ['kantor pusat', 'HO']
+]);
+const BUILT_IN_LOCATION_NAMES = new Map();
+const addBuiltInLocation = name => {
+  const cleaned = String(name || '').trim().replace(/\s+/g, ' ');
+  if (cleaned) BUILT_IN_LOCATION_NAMES.set(cleaned.toLowerCase(), cleaned);
+};
+DEFAULT_KEBUN.forEach(item => addBuiltInLocation(item.nama_kebun));
+Object.values(DEFAULT_KEBUN_USERS).forEach(units => units.forEach(addBuiltInLocation));
+IT_SUPPORT_AREAS.forEach(area => area.units.forEach(addBuiltInLocation));
+
 const DEFAULT_JABATAN = [
   { kode_jabatan: 'IT-ADM', nama_jabatan: 'IT / Admin IT', level_akses: 'it', keterangan: 'Akses penuh seluruh sistem, Master Jabatan, manajemen akun/role, dan pilih unit operasional' },
   { kode_jabatan: 'ADM-PRD', nama_jabatan: 'Admin Produksi', level_akses: 'edit', keterangan: 'Melihat, menambah, dan mengedit data operasional produksi' },
@@ -2414,11 +2432,20 @@ const App = {
   },
 
   normalizeLocationName(locationName) {
-    const location = String(locationName || '').trim();
+    const location = String(locationName || '').trim().replace(/\s+/g, ' ');
+    if (!location) return '';
+    const key = location.toLowerCase();
+    if (LOCATION_ALIASES.has(key)) return LOCATION_ALIASES.get(key);
     if (/^distrik(?:\s+(?:[ivxlcdm]+|\d+))?$/i.test(location)) return 'KBL';
-    if (/^regional\s+pontianak$/i.test(location)) return 'CRO';
-    if (/^kantor\s+pusat$/i.test(location)) return 'HO';
-    return location;
+    if (BUILT_IN_LOCATION_NAMES.has(key)) return BUILT_IN_LOCATION_NAMES.get(key);
+
+    const findDynamicLocation = locations => Array.isArray(locations)
+      ? locations.find(item =>
+          String(item && item.nama_kebun || '').trim().replace(/\s+/g, ' ').toLowerCase() === key
+        )
+      : null;
+    const match = findDynamicLocation(Raw.kebun) || findDynamicLocation(State.kebun);
+    return match ? String(match.nama_kebun).trim().replace(/\s+/g, ' ') : location;
   },
 
   normalizeLocation(loc) {
@@ -4820,7 +4847,7 @@ const App = {
       const lokasiF = this.pickExcelField(normRow, ['lokasi / kebun', 'lokasi kerja', 'lokasi', 'kebun', 'unit']);
       const statusKarF = this.pickExcelField(normRow, ['status karyawan', 'status karyawan (entitas/asal)', 'status karyawan (entitas / asal)', 'status', 'entitas']);
       const statusKepF = this.pickExcelField(normRow, ['status kepegawaian', 'kepegawaian']);
-      const tglMulaiF = this.pickExcelField(normRow, ['tanggal mulai menjabat', 'tanggal mulai', 'mulai menjabat', 'tgl mulai']);
+      const tglMulaiF = this.pickExcelField(normRow, ['tanggal mulai menjabat', 'tanggal mulai kerja', 'tanggal masuk', 'tanggal mulai', 'mulai menjabat', 'tgl mulai', 'tanggal']);
       const akhirJabF = this.pickExcelField(normRow, ['akhir masa jabatan', 'akhir masa jabatan / estimasi pensiun', 'estimasi pensiun']);
       const statusInvF = this.pickExcelField(normRow, ['status inventaris it', 'status inventaris']);
       const ketInvF = this.pickExcelField(normRow, ['penjelasan inventaris it', 'keterangan inventaris', 'inventaris it']);
@@ -4836,7 +4863,20 @@ const App = {
         existing = existingList.find(k => String(k.nik || '').trim().toLowerCase() === nik.toLowerCase()) || null;
       }
       const rawLokasi = cleanPlaceholder(lokasiF.text);
-      const lokasi = this.normalizeLocationName(rawLokasi || (existing ? existing.lokasi : ''));
+      const normalizedLokasi = this.normalizeLocationName(rawLokasi || (existing ? existing.lokasi : ''));
+      const assignedLocations = isUnitEditor ? this.getAssignedKebuns() : [];
+      const knownLocations = [
+        ...DEFAULT_KEBUN.map(item => item.nama_kebun),
+        ...(Array.isArray(Raw.kebun) ? Raw.kebun.map(item => item.nama_kebun) : []),
+        ...(Array.isArray(State.kebun) ? State.kebun.map(item => item.nama_kebun) : []),
+        ...assignedLocations
+      ];
+      const matchedLocation = knownLocations.find(name =>
+        this.normalizeLocationName(name).toLowerCase() === normalizedLokasi.toLowerCase()
+      );
+      const lokasi = matchedLocation
+        ? this.normalizeLocationName(matchedLocation)
+        : normalizedLokasi;
       if (!existing && nama) {
         existing = existingList.find(k =>
           String(k.nama || '').trim().toLowerCase() === nama.toLowerCase() &&
@@ -4854,6 +4894,9 @@ const App = {
       };
 
       if (!nama) return fail('Nama Karyawan wajib diisi');
+      if (rawLokasi && !matchedLocation) {
+        return fail(`Lokasi "${rawLokasi}" tidak ditemukan di Master Kebun.`);
+      }
       const nameLocKey = `${nama.toLowerCase()}|${lokasi.toLowerCase()}`;
       if (nik) {
         const nikKey = nik.toLowerCase();
@@ -5140,12 +5183,16 @@ const App = {
         : (item.action === 'update'
             ? '<span class="import-badge import-badge--update">Update</span>'
             : '<span class="import-badge import-badge--error">Error</span>');
+      const inlineErrorReason = plan.target === 'karyawan' && item.action === 'error'
+        ? `<small class="import-error-reason">${this.escape(item.reason || '')}</small>`
+        : '';
+      const reasonCell = inlineErrorReason ? '' : this.escape(item.reason || '');
       return `
         <tr>
           <td>${item.rowNum}</td>
-          <td>${badgeHtml}</td>
+          <td class="import-preview-status-cell">${badgeHtml}${inlineErrorReason}</td>
           ${item.cols.map(c => `<td>${this.escape(c)}</td>`).join('')}
-          <td>${this.escape(item.reason)}</td>
+          <td>${reasonCell}</td>
         </tr>
       `;
     }).join('');
