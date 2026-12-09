@@ -1,8 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function signedIn() {
+    function isSignedIn() {
       return request.auth != null && request.auth.token.email != null;
     }
 
@@ -10,149 +9,125 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
-    function rolesExists() {
-      return exists(/databases/$(database)/documents/settings/roles);
-    }
-
-    function rolesData() {
+    function rolesDoc() {
       return get(/databases/$(database)/documents/settings/roles).data;
     }
 
     function userRoleName() {
-      return (rolesExists() && ('userRoles' in rolesData()) && rolesData().userRoles is map && userEmail() in rolesData().userRoles)
-        ? rolesData().userRoles[userEmail()]
+      return ('userRoles' in rolesDoc() && rolesDoc().userRoles is map && userEmail() in rolesDoc().userRoles)
+        ? rolesDoc().userRoles[userEmail()]
         : '';
     }
 
-    // Level 1: IT (Akses Penuh — Pengaturan Sistem, Master Jabatan, manajemen akun, hapus log)
+    // 1. Super Admin / Khusus IT
     function isIT() {
-      return signedIn() && (
+      return isSignedIn() && (
         userEmail() == 'admin@agrinas.co.id' ||
-        (rolesExists() && ('itEmails' in rolesData()) && rolesData().itEmails is list && userEmail() in rolesData().itEmails) ||
-        (rolesExists() && ('adminEmails' in rolesData()) && rolesData().adminEmails is list && userEmail() in rolesData().adminEmails) ||
+        ('itEmails' in rolesDoc() && rolesDoc().itEmails is list && userEmail() in rolesDoc().itEmails) ||
+        ('adminEmails' in rolesDoc() && rolesDoc().adminEmails is list && userEmail() in rolesDoc().adminEmails) ||
         userRoleName() in ['Admin Agrinas', 'IT / Admin IT']
       );
     }
 
-    // Level 2: Pengelola (Operasional — lihat, tambah, edit, hapus data operasional; tanpa Pengaturan & Master Jabatan)
+    // 2. Pengelola / Level Edit Penuh (Semua Unit)
     function isEditRole() {
-      return isIT() || (signedIn() && (
-        userEmail() in ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elfis@agrinas.co.id'] ||
-        (rolesExists() && ('editEmails' in rolesData()) && rolesData().editEmails is list && userEmail() in rolesData().editEmails) ||
+      return isSignedIn() && (
+        isIT() ||
+        userEmail() == 'elvis@agrinas.co.id' ||
+        ('editEmails' in rolesDoc() && rolesDoc().editEmails is list && userEmail() in rolesDoc().editEmails) ||
         userRoleName() in [
-          'Pimpinan', 'HRD', 'Koordinator', 'Manajer IT', 'Admin Produksi', 'Admin Payroll', 'Admin Tanaman',
-          'Asisten Keuangan', 'Asisten Keuangan PKS', 'Manager Unit Pabrik', 'Distrik Manager', 'Asset Keuangan'
+          'Pimpinan', 'HRD', 'Manajer IT', 'Koordinator', 'Admin Produksi', 'Admin Payroll', 'Admin Tanaman',
+          'Asisten Keuangan', 'Asisten Keuangan PKS', 'Manager Unit Pabrik', 'Asset Keuangan'
         ]
-      ));
-    }
-
-    // Daftar default akun User Unit / Kebun (Multi-Unit)
-    function defaultKebunUnits(email) {
-      return email == 'ledo1@agrinas.co.id' ? ['Ledo 1']
-        : email == 'ledo2@agrinas.co.id' ? ['Ledo 2']
-        : email == 'ledo3@agrinas.co.id' ? ['Ledo 3']
-        : email == 'ledo4@agrinas.co.id' ? ['Ledo 4']
-        : email == 'pks@agrinas.co.id' ? ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo']
-        : email == 'kaunen@agrinas.co.id' ? ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa']
-        : email == 'agung@agrinas.co.id' ? ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport']
-        : email == 'deri@agrinas.co.id' ? ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2']
-        : email == 'faisal@agrinas.co.id' ? ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
-        : [];
-    }
-
-    function hasFirestoreKebunEntry() {
-      return rolesExists()
-        && ('kebunUsers' in rolesData())
-        && rolesData().kebunUsers is map
-        && userEmail() in rolesData().kebunUsers;
-    }
-
-    function firestoreKebunRaw() {
-      return rolesData().kebunUsers[userEmail()];
-    }
-
-    // Level 3: User Unit / Kebun (mendukung array multi-unit maupun string tunggal lama)
-    function assignedKebuns() {
-      return !signedIn() ? []
-        : hasFirestoreKebunEntry() ? (
-            userEmail() == 'pks@agrinas.co.id' && (
-              firestoreKebunRaw() == 'PKS' ||
-              (firestoreKebunRaw() is list && firestoreKebunRaw().size() == 1 && firestoreKebunRaw()[0] == 'PKS')
-            )
-              ? defaultKebunUnits('pks@agrinas.co.id')
-              : (firestoreKebunRaw() is list
-                  ? firestoreKebunRaw()
-                  : (firestoreKebunRaw() is string && firestoreKebunRaw() != '' ? [firestoreKebunRaw()] : []))
-          )
-        : defaultKebunUnits(userEmail());
-    }
-
-    function isKebunUser() {
-      return signedIn() && !isEditRole() && assignedKebuns().size() > 0;
-    }
-
-    // Unit Editor / Admin Unit (Tambah & Edit khusus unit miliknya, tanpa Hapus)
-    function isUnitEditor() {
-      return isKebunUser() && (
-        userEmail() in ['faisal@agrinas.co.id', 'kaunen@agrinas.co.id', 'deri@agrinas.co.id', 'agung@agrinas.co.id'] ||
-        (rolesExists() && ('kebunEditEmails' in rolesData()) && rolesData().kebunEditEmails is list && userEmail() in rolesData().kebunEditEmails)
       );
     }
 
-    function matchesAssignedLocation(value) {
-      return isKebunUser() && value is string && value in assignedKebuns();
+    // 3. Daftar Unit Bawaan User Kebun / Wilayah
+    function defaultKebuns() {
+      return userEmail() == 'kaunen@agrinas.co.id'
+          ? ['Wirata 2', 'Wirata 3', 'PKS Wirata', 'Darmex', 'PKS Darmex', 'Dermaga Kartiasa']
+        : userEmail() == 'agung@agrinas.co.id'
+          ? ['WHS 1', 'WHS 2', 'WHS 3', 'Teluk Keramat', 'KMP', 'Gudang Interport']
+        : userEmail() == 'deri@agrinas.co.id'
+          ? ['CP 1', 'CP 2', 'CP 3', 'Wirata 1', 'PKS CP 1', 'PKS CP 2']
+        : userEmail() == 'faisal@agrinas.co.id'
+          ? ['KBL', 'BJI', 'Aset', 'Ledo 1', 'Ledo 2', 'Ledo 3', 'PKS Ledo']
+        : userEmail() == 'ledo1@agrinas.co.id' ? ['Ledo 1']
+        : userEmail() == 'ledo2@agrinas.co.id' ? ['Ledo 2']
+        : userEmail() == 'ledo3@agrinas.co.id' ? ['Ledo 3']
+        : userEmail() == 'ledo4@agrinas.co.id' ? ['Ledo 4']
+        : userEmail() == 'pks@agrinas.co.id'
+          ? ['PKS', 'PKS Wirata', 'PKS Darmex', 'PKS CP 1', 'PKS CP 2', 'PKS Ledo']
+        : [];
     }
 
-    // Pengaturan sistem (roles & kontak IT support)
-    match /settings/roles {
-      allow read: if signedIn();
+    function assignedKebuns() {
+      return ('kebunUsers' in rolesDoc() && rolesDoc().kebunUsers is map && userEmail() in rolesDoc().kebunUsers)
+        ? (rolesDoc().kebunUsers[userEmail()] is list
+            ? rolesDoc().kebunUsers[userEmail()]
+            : [rolesDoc().kebunUsers[userEmail()]])
+        : defaultKebuns();
+    }
+
+    function isKebunUser() {
+      return isSignedIn() && !isEditRole() && assignedKebuns().size() > 0;
+    }
+
+    // 4. User Kebun dengan Izin Tambah & Edit di Unit Miliknya (Faisal, Kaunen, Deri, Agung)
+    function isUnitEditor() {
+      return isKebunUser() && (
+        userEmail() in ['faisal@agrinas.co.id', 'kaunen@agrinas.co.id', 'deri@agrinas.co.id', 'agung@agrinas.co.id'] ||
+        ('kebunEditEmails' in rolesDoc() && rolesDoc().kebunEditEmails is list && userEmail() in rolesDoc().kebunEditEmails)
+      );
+    }
+
+    // Pengaturan (roles & IT support) -> hanya Khusus IT yang boleh ubah
+    match /settings/{docId} {
+      allow read: if isSignedIn();
       allow write: if isIT();
     }
 
-    match /settings/it_support {
-      allow read: if signedIn();
-      allow write: if isIT();
-    }
-
-    // Foto profil mandiri per user (Base64 JPEG 400x400, maks ~150 KB)
-    match /user_profiles/{emailKey} {
-      allow read: if signedIn() && (userEmail() == emailKey.lower() || isIT());
-      allow write: if signedIn()
-        && (userEmail() == emailKey.lower() || isIT())
-        && request.resource.data.keys().hasOnly(['photoData', 'updatedAt'])
-        && request.resource.data.photoData is string
-        && request.resource.data.photoData.size() <= 150000;
-    }
-
-    // Master Jabatan (hanya IT yang boleh mengubah)
+    // Master Jabatan -> baca semua user login, tulis Khusus IT
     match /jabatan/{docId} {
-      allow read: if signedIn() && (isEditRole() || isKebunUser());
+      allow read: if isSignedIn();
       allow write: if isIT();
     }
 
-    // Master Kebun / Lokasi
+    // Master Kebun
     match /kebun/{docId} {
-      allow read: if isEditRole() || matchesAssignedLocation(resource.data.nama_kebun);
+      allow read: if isEditRole() || (isKebunUser() && resource.data.nama_kebun in assignedKebuns());
       allow write: if isEditRole();
     }
 
-    // Koleksi Operasional (karyawan, hardware, network, kendaraan, kehadiran)
+    // Data Operasional (Karyawan, Hardware, Network, Kendaraan, Kehadiran)
     match /{col}/{docId} {
-      allow read: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran']
-        && (isEditRole() || matchesAssignedLocation(resource.data.lokasi));
-      allow create: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran']
-        && (isEditRole() || (isUnitEditor() && request.resource.data.lokasi is string && request.resource.data.lokasi in assignedKebuns()));
-      allow update: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran']
-        && (isEditRole() || (isUnitEditor() && resource.data.lokasi in assignedKebuns() && request.resource.data.lokasi is string && request.resource.data.lokasi in assignedKebuns()));
-      allow delete: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran']
-        && isEditRole();
+      allow read: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
+        isEditRole() || (isKebunUser() && resource.data.lokasi in assignedKebuns())
+      );
+      allow create: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
+        isEditRole() || (isUnitEditor() && request.resource.data.lokasi in assignedKebuns())
+      );
+      allow update: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && (
+        isEditRole() || (
+          isUnitEditor() &&
+          resource.data.lokasi in assignedKebuns() &&
+          request.resource.data.lokasi in assignedKebuns()
+        )
+      );
+      allow delete: if col in ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'] && isEditRole();
     }
 
-    // Log Aktivitas (Pengelola & IT boleh baca/catat; Unit Editor boleh catat; hanya IT boleh ubah/hapus)
+    // Log Aktivitas (Unit Editor boleh mencatat log saat tambah/edit)
     match /activity_logs/{docId} {
       allow read: if isEditRole();
       allow create: if isEditRole() || isUnitEditor();
       allow update, delete: if isIT();
+    }
+
+    // Foto Profil User
+    match /user_profiles/{emailKey} {
+      allow read: if isSignedIn();
+     allow write: if isSignedIn() && (userEmail() == emailKey.lower() || isIT());
     }
   }
 }

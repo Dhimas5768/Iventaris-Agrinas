@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://invitcro6.my.id/img/logo-agrinas.png">
   <link rel="icon" type="image/png" href="img/logo-agrinas.png">
   <link rel="apple-touch-icon" href="img/logo-agrinas.png">
-  <link rel="stylesheet" href="css/style.css?v=20261209-4">
+  <link rel="stylesheet" href="css/style.css?v=20261209-6">
 </head>
 <body>
 
@@ -475,7 +475,9 @@
           <h2>Master Karyawan</h2>
           <div class="section-actions">
             <button class="btn btn-primary" id="btn-tambah-karyawan" data-admin-only>+ Tambah Karyawan</button>
-            <button class="btn btn-outline" onclick="app.exportKaryawanCSV()"> Ekspor CSV</button>
+            <button class="btn btn-outline" onclick="app.exportKaryawanExcel()"> Ekspor Excel (.xlsx)</button>
+            <button class="btn btn-outline" id="btn-import-karyawan-excel" data-admin-only> Impor Excel (.xlsx)</button>
+            <input type="file" id="input-import-karyawan-excel" accept=".xlsx,.xls" hidden>
           </div>
         </div>
 
@@ -544,7 +546,8 @@
             <div class="hardware-toolbar-actions">
               <button class="btn btn-primary" id="btn-tambah-hardware" data-admin-only>+ Tambah Barang</button>
               <button class="btn btn-outline" onclick="app.exportHardwareExcel()"> Ekspor Excel (.xlsx)</button>
-              <button class="btn btn-outline" onclick="app.exportHardwareCSV()"> Ekspor CSV</button>
+              <button class="btn btn-outline" id="btn-import-hardware-excel" data-admin-only> Impor Excel (.xlsx)</button>
+              <input type="file" id="input-import-hardware-excel" accept=".xlsx,.xls" hidden>
             </div>
           </div>
         </div>
@@ -1980,9 +1983,49 @@
     </div>
   </div>
 
+  <!-- MODAL: PRATINJAU IMPOR EXCEL -->
+  <div id="modal-import-excel" class="modal-overlay">
+    <div class="modal-container modal-lg import-excel-modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-import-excel-title">Pratinjau Impor Excel</h3>
+          <p id="modal-import-excel-subtitle" class="import-excel-subtitle"></p>
+        </div>
+        <button type="button" class="modal-close" data-close="modal-import-excel" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-summary-bar">
+          <div class="import-summary-chip import-summary-chip--new">
+            <span>Data Baru</span>
+            <strong id="import-count-new">0</strong>
+          </div>
+          <div class="import-summary-chip import-summary-chip--update">
+            <span>Data Diperbarui</span>
+            <strong id="import-count-update">0</strong>
+          </div>
+          <div class="import-summary-chip import-summary-chip--error">
+            <span>Dilewati / Error</span>
+            <strong id="import-count-error">0</strong>
+          </div>
+        </div>
+        <div class="import-preview-table-wrap">
+          <table class="import-preview-table">
+            <thead id="import-preview-thead"></thead>
+            <tbody id="import-preview-tbody"></tbody>
+          </table>
+        </div>
+        <p id="import-excel-status" class="admin-access-status" role="status" aria-live="polite" style="margin-top: 10px;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close="modal-import-excel">Batal</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-import-excel">Mulai Impor</button>
+      </div>
+    </div>
+  </div>
+
   <!-- SCRIPT LOGIKA APLIKASI (ES MODULE UNTUK FIREBASE SDK) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261209-4"></script></script>
+  <script type="module" src="app.js?v=20261209-6"></script></script>
 </body>
 </html>

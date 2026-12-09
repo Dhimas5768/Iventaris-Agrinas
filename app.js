@@ -55,20 +55,20 @@ const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp);
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL];
-const DEFAULT_EDIT_EMAILS = ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elfis@agrinas.co.id'];
+const DEFAULT_EDIT_EMAILS = ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elvis@agrinas.co.id'];
 const DEFAULT_USER_ROLES = {
   'admin@agrinas.co.id': 'Admin Agrinas',
   'pimpinan@agrinas.co.id': 'Pimpinan',
   'hrd@agrinas.co.id': 'HRD',
   'manajer@agrinas.co.id': 'Manajer IT',
-  'elfis@agrinas.co.id': 'Koordinator'
+  'elvis@agrinas.co.id': 'Koordinator'
 };
 const USER_PROFILE_BY_EMAIL = {
   'admin@agrinas.co.id': { name: 'Admin Agrinas', role: 'Admin Agrinas', initial: 'A' },
   'manajer@agrinas.co.id': { name: 'Manajer IT', role: 'Manajer IT', initial: 'M' },
   'pimpinan@agrinas.co.id': { name: 'Pimpinan', role: 'Pimpinan', initial: 'P' },
   'hrd@agrinas.co.id': { name: 'HRD', role: 'HRD', initial: 'H' },
-  'elfis@agrinas.co.id': { name: 'Elfis Hendra', role: 'Koordinator', initial: 'E' },
+  'elvis@agrinas.co.id': { name: 'Elvis Hendra', role: 'Koordinator', initial: 'E' },
   'kaunen@agrinas.co.id': { name: 'User Kaunen', role: 'User Kebun', initial: 'K' },
   'agung@agrinas.co.id': { name: 'Agung Setiawan', role: 'User Kebun', initial: 'A' },
   'deri@agrinas.co.id': { name: 'Deri Saputra', role: 'User Kebun', initial: 'D' },
@@ -271,6 +271,7 @@ const App = {
   assetDeepLinkHandled: false,
   publicQrData: null,
   pendingAvatarData: '',
+  pendingExcelImport: null,
 
   init() {
     this.updateHeaderDate();
@@ -1584,6 +1585,7 @@ const App = {
       State.userPhotoData = '';
       State.userAvatarInitial = 'A';
       this.pendingAvatarData = '';
+      this.pendingExcelImport = null;
       State.itEmails = [...DEFAULT_IT_EMAILS];
       State.adminEmails = [...DEFAULT_IT_EMAILS];
       State.editEmails = [...DEFAULT_EDIT_EMAILS];
@@ -1932,17 +1934,20 @@ const App = {
     `;
   },
 
-  renderKaryawanTable() {
-    const tbody = document.getElementById('table-karyawan-body');
+  getFilteredKaryawanItems() {
     const keyword = this.globalKeyword.toLowerCase().trim();
-
-    const filtered = State.karyawan.filter(k =>
+    return State.karyawan.filter(k =>
       [
         k.nama, k.nik, k.jabatan, k.departemen, k.divisi, this.normalizeLocationName(k.lokasi),
         k.status_karyawan, k.statusInventaris, k.keteranganInventaris,
         k.tanggal_mulai, k.akhir_jabatan, k.status_jabatan
       ].some(value => String(value || '').toLowerCase().includes(keyword))
     );
+  },
+
+  renderKaryawanTable() {
+    const tbody = document.getElementById('table-karyawan-body');
+    const filtered = this.getFilteredKaryawanItems();
 
     document.getElementById('showing-karyawan').textContent = `Menampilkan ${filtered.length} dari ${State.karyawan.length} karyawan`;
 
@@ -4315,35 +4320,104 @@ const App = {
     this.downloadCSV('Inventaris_Hardware_Agrinas.csv', csv);
   },
 
+  exportKaryawanExcel() {
+    if (typeof window.XLSX === 'undefined') {
+      this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
+      return;
+    }
+
+    const headers = [
+      'No',
+      'NIK / ID Karyawan',
+      'Nama Karyawan',
+      'Jabatan',
+      'Departemen / Bagian',
+      'Lokasi / Kebun',
+      'Status Karyawan',
+      'Status Kepegawaian',
+      'Tanggal Mulai Menjabat',
+      'Akhir Masa Jabatan',
+      'Status Inventaris IT',
+      'Penjelasan Inventaris IT'
+    ];
+
+    const items = this.getFilteredKaryawanItems();
+    const rows = items.map((k, idx) => ({
+      No: idx + 1,
+      'NIK / ID Karyawan': k.nik || '',
+      'Nama Karyawan': k.nama || '',
+      Jabatan: k.jabatan || '',
+      'Departemen / Bagian': this.getKaryawanDepartemen(k) || '',
+      'Lokasi / Kebun': this.normalizeLocationName(k.lokasi) || '',
+      'Status Karyawan': k.status_karyawan || '',
+      'Status Kepegawaian': k.status_jabatan || 'Karyawan Tetap',
+      'Tanggal Mulai Menjabat': k.tanggal_mulai || '',
+      'Akhir Masa Jabatan': k.akhir_jabatan || '',
+      'Status Inventaris IT': k.statusInventaris || 'Tidak',
+      'Penjelasan Inventaris IT': k.keteranganInventaris || '-'
+    }));
+
+    const wb = window.XLSX.utils.book_new();
+    const ws = window.XLSX.utils.json_to_sheet(rows, { header: headers });
+    ws['!cols'] = [
+      { wch: 5 }, { wch: 18 }, { wch: 24 }, { wch: 22 }, { wch: 20 },
+      { wch: 18 }, { wch: 22 }, { wch: 22 }, { wch: 20 }, { wch: 20 },
+      { wch: 18 }, { wch: 34 }
+    ];
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Master Karyawan');
+
+    const activeUnit = State.selectedUserUnit || State.itSelectedUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : '');
+    const unitSlug = activeUnit ? `_${activeUnit.replace(/\s+/g, '_')}` : '';
+    const dateStr = this.getTodayDate();
+    window.XLSX.writeFile(wb, `Master_Karyawan_Agrinas${unitSlug}_${dateStr}.xlsx`);
+    this.showToast('Data Master Karyawan (.xlsx) berhasil diunduh.');
+  },
+
   exportHardwareExcel() {
     if (typeof window.XLSX === 'undefined') {
       this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
       return;
     }
 
+    const headers = [
+      'No',
+      'Kode Aset',
+      'Jenis Barang',
+      'Merek & Tipe',
+      'Lokasi / Kebun',
+      'Tahun Perolehan',
+      'Status Barang',
+      'Kondisi',
+      'Serial Number',
+      'MAC Address',
+      'Pemegang',
+      'Prosesor',
+      'RAM',
+      'Penyimpanan (HDD / SSD)',
+      'Keterangan Teknis'
+    ];
+
     const items = this.getFilteredHardwareItems();
     const rows = items.map((h, idx) => ({
       No: idx + 1,
-      'Kode Aset': h.kode || '-',
-      'Jenis Barang': this.getHardwareCategory(h) || '-',
-      'Merek & Tipe': h.merek || '-',
-      'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '-',
-      'Tahun Perolehan': h.tahun || h.tahun_perolehan || '-',
-      'Status Barang': h.status_barang || '-',
-      Kondisi: h.status || '-',
-      'Serial Number': h.sn || '-',
+      'Kode Aset': h.kode || '',
+      'Jenis Barang': this.getHardwareCategory(h) || '',
+      'Merek & Tipe': h.merek || '',
+      'Lokasi / Kebun': this.normalizeLocationName(h.lokasi) || '',
+      'Tahun Perolehan': h.tahun || h.tahun_perolehan || '',
+      'Status Barang': h.status_barang || '',
+      Kondisi: h.status || '',
+      'Serial Number': h.sn || '',
       'MAC Address': h.mac || '-',
-      Pemegang: h.pemegang || '-',
-      Prosesor: h.prosesor || '-',
-      RAM: h.ram || '-',
-      'Penyimpanan (HDD / SSD)': h.penyimpanan || '-',
-      'Keterangan Teknis': h.keterangan_teknis || '-'
+      Pemegang: h.pemegang || '',
+      Prosesor: h.prosesor || '',
+      RAM: h.ram || '',
+      'Penyimpanan (HDD / SSD)': h.penyimpanan || '',
+      'Keterangan Teknis': h.keterangan_teknis || ''
     }));
 
     const wb = window.XLSX.utils.book_new();
-    const ws = window.XLSX.utils.json_to_sheet(
-      rows.length ? rows : [{ Keterangan: 'Belum ada data Master Barang pada unit ini.' }]
-    );
+    const ws = window.XLSX.utils.json_to_sheet(rows, { header: headers });
     ws['!cols'] = [
       { wch: 5 }, { wch: 16 }, { wch: 16 }, { wch: 24 }, { wch: 18 },
       { wch: 15 }, { wch: 14 }, { wch: 16 }, { wch: 20 }, { wch: 18 }, { wch: 22 },
@@ -4359,6 +4433,536 @@ const App = {
     const dateStr = this.getTodayDate();
     window.XLSX.writeFile(wb, `Master_Barang_Agrinas${unitSlug}_${dateStr}.xlsx`);
     this.showToast('Data Master Barang (.xlsx) berhasil diunduh.');
+  },
+
+  // --- IMPOR EXCEL (.XLSX) UNTUK MASTER KARYAWAN & MASTER BARANG ---
+  triggerExcelImport(target) {
+    if (!this.requireOperationalMutate()) return;
+    if (typeof window.XLSX === 'undefined') {
+      this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
+      return;
+    }
+    const inputId = target === 'karyawan' ? 'input-import-karyawan-excel' : 'input-import-hardware-excel';
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.value = '';
+    input.click();
+  },
+
+  normalizeExcelHeader(header) {
+    return String(header || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  },
+
+  pickExcelField(normRow, aliases) {
+    for (const alias of aliases) {
+      if (Object.prototype.hasOwnProperty.call(normRow, alias)) {
+        return { present: true, raw: normRow[alias], text: String(normRow[alias] == null ? '' : normRow[alias]).trim() };
+      }
+    }
+    return { present: false, raw: undefined, text: '' };
+  },
+
+  parseExcelDateValue(rawVal) {
+    if (rawVal == null || rawVal === '') return '';
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 1000) {
+      if (window.XLSX && window.XLSX.SSF && typeof window.XLSX.SSF.parse_date_code === 'function') {
+        const parsed = window.XLSX.SSF.parse_date_code(rawVal);
+        if (parsed && parsed.y && parsed.m && parsed.d) {
+          return `${String(parsed.y).padStart(4, '0')}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+        }
+      }
+      const utcDays = Math.floor(rawVal - 25569);
+      const d = new Date(utcDays * 86400 * 1000);
+      if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+    const text = String(rawVal).trim();
+    if (!text || text === '-') return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    }
+    return text;
+  },
+
+  handleExcelFileChange(target, e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!this.requireOperationalMutate()) {
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => {
+      this.showToast('Gagal membaca file Excel.', 'error');
+      e.target.value = '';
+    };
+    reader.onload = () => {
+      try {
+        const workbook = window.XLSX.read(reader.result, { type: 'array' });
+        const firstSheetName = workbook.SheetNames && workbook.SheetNames[0];
+        if (!firstSheetName) {
+          this.showToast('File Excel tidak memiliki sheet.', 'warning');
+          return;
+        }
+        const sheet = workbook.Sheets[firstSheetName];
+        const rawRows = window.XLSX.utils.sheet_to_json(sheet, { defval: '', raw: true });
+        if (!Array.isArray(rawRows) || rawRows.length === 0) {
+          this.showToast('Sheet Excel kosong atau tidak memiliki baris data.', 'warning');
+          return;
+        }
+        const plan = target === 'karyawan'
+          ? this.buildKaryawanImportPlan(rawRows, file.name)
+          : this.buildHardwareImportPlan(rawRows, file.name);
+        if (plan.items.length === 0) {
+          this.showToast('Tidak ada baris data yang terbaca dari file Excel.', 'warning');
+          return;
+        }
+        this.openExcelImportPreviewModal(plan);
+      } catch (err) {
+        console.error('Gagal memproses file Excel:', err);
+        this.showToast('Format file Excel tidak valid atau rusak.', 'error');
+      } finally {
+        e.target.value = '';
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  },
+
+  buildKaryawanImportPlan(rawRows, fileName) {
+    const isUnitEditor = this.isUnitEditor();
+    const assignedLower = isUnitEditor
+      ? this.getAssignedKebuns().map(u => this.normalizeLocationName(u).toLowerCase())
+      : [];
+    const existingList = Array.isArray(Raw.karyawan) ? Raw.karyawan : [];
+    const seenFileNiks = new Set();
+    const seenFileNameLocs = new Set();
+    const items = [];
+
+    const cleanPlaceholder = val => (val === '-' ? '' : val);
+
+    rawRows.forEach((rowObj, idx) => {
+      const normRow = {};
+      Object.entries(rowObj || {}).forEach(([k, v]) => {
+        const nk = this.normalizeExcelHeader(k);
+        if (nk) normRow[nk] = v;
+      });
+
+      const nikF = this.pickExcelField(normRow, ['nik / id karyawan', 'nik/nip', 'nik / nip', 'nik', 'nip', 'id karyawan']);
+      const namaF = this.pickExcelField(normRow, ['nama karyawan', 'nama', 'nama lengkap']);
+      const jabatanF = this.pickExcelField(normRow, ['jabatan', 'posisi']);
+      const deptF = this.pickExcelField(normRow, ['departemen / bagian', 'departemen/bagian', 'departemen', 'divisi', 'bagian']);
+      const lokasiF = this.pickExcelField(normRow, ['lokasi / kebun', 'lokasi kerja', 'lokasi', 'kebun', 'unit']);
+      const statusKarF = this.pickExcelField(normRow, ['status karyawan', 'status karyawan (entitas/asal)', 'status karyawan (entitas / asal)', 'status', 'entitas']);
+      const statusKepF = this.pickExcelField(normRow, ['status kepegawaian', 'kepegawaian']);
+      const tglMulaiF = this.pickExcelField(normRow, ['tanggal mulai menjabat', 'tanggal mulai', 'mulai menjabat', 'tgl mulai']);
+      const akhirJabF = this.pickExcelField(normRow, ['akhir masa jabatan', 'akhir masa jabatan / estimasi pensiun', 'estimasi pensiun']);
+      const statusInvF = this.pickExcelField(normRow, ['status inventaris it', 'status inventaris']);
+      const ketInvF = this.pickExcelField(normRow, ['penjelasan inventaris it', 'keterangan inventaris', 'inventaris it']);
+
+      const allBlank = [nikF, namaF, jabatanF, deptF, lokasiF, statusKarF].every(f => !f.text);
+      if (allBlank) return;
+
+      const rowNum = idx + 2;
+      const nik = cleanPlaceholder(nikF.text);
+      const nama = cleanPlaceholder(namaF.text);
+      let existing = null;
+      if (nik) {
+        existing = existingList.find(k => String(k.nik || '').trim().toLowerCase() === nik.toLowerCase()) || null;
+      }
+      const rawLokasi = cleanPlaceholder(lokasiF.text);
+      const lokasi = this.normalizeLocationName(rawLokasi || (existing ? existing.lokasi : ''));
+      if (!existing && nama) {
+        existing = existingList.find(k =>
+          String(k.nama || '').trim().toLowerCase() === nama.toLowerCase() &&
+          this.normalizeLocationName(k.lokasi).toLowerCase() === lokasi.toLowerCase()
+        ) || null;
+      }
+
+      const fail = reason => {
+        items.push({
+          rowNum,
+          action: 'error',
+          reason,
+          cols: [nik || '-', nama || '-', jabatanF.text || '-', lokasi || '-']
+        });
+      };
+
+      if (!nama) return fail('Nama Karyawan wajib diisi');
+      if (nik) {
+        const nikKey = nik.toLowerCase();
+        if (seenFileNiks.has(nikKey)) return fail('NIK duplikat di dalam file Excel');
+        seenFileNiks.add(nikKey);
+      } else {
+        const nameLocKey = `${nama.toLowerCase()}|${lokasi.toLowerCase()}`;
+        if (seenFileNameLocs.has(nameLocKey)) return fail('Kombinasi Nama + Lokasi duplikat di file Excel');
+        seenFileNameLocs.add(nameLocKey);
+      }
+
+      if (isUnitEditor) {
+        if (!lokasi) return fail('Lokasi / Kebun wajib diisi');
+        if (!assignedLower.includes(lokasi.toLowerCase())) {
+          return fail(`Lokasi "${lokasi}" di luar wilayah akses Anda`);
+        }
+        if (existing && existing.lokasi && !assignedLower.includes(this.normalizeLocationName(existing.lokasi).toLowerCase())) {
+          return fail('Data karyawan terdaftar di luar wilayah akses Anda');
+        }
+      }
+
+      const departemen = deptF.present && cleanPlaceholder(deptF.text)
+        ? cleanPlaceholder(deptF.text)
+        : (existing ? this.getKaryawanDepartemen(existing) : '');
+      const jabatan = jabatanF.present && cleanPlaceholder(jabatanF.text)
+        ? cleanPlaceholder(jabatanF.text)
+        : (existing ? existing.jabatan || '' : '');
+      const status_karyawan = statusKarF.present && cleanPlaceholder(statusKarF.text)
+        ? cleanPlaceholder(statusKarF.text)
+        : (existing ? existing.status_karyawan || 'Karyawan Tetap' : 'Karyawan Tetap');
+      const status_jabatan = statusKepF.present && cleanPlaceholder(statusKepF.text)
+        ? cleanPlaceholder(statusKepF.text)
+        : (existing ? existing.status_jabatan || 'Karyawan Tetap' : 'Karyawan Tetap');
+      const tanggal_mulai = tglMulaiF.present
+        ? (this.parseExcelDateValue(tglMulaiF.raw) || (existing ? existing.tanggal_mulai || '' : ''))
+        : (existing ? existing.tanggal_mulai || '' : '');
+      const akhir_jabatan = akhirJabF.present
+        ? (this.parseExcelDateValue(akhirJabF.raw) || (existing ? existing.akhir_jabatan || '' : ''))
+        : (existing ? existing.akhir_jabatan || '' : '');
+      const rawInvStatus = statusInvF.present ? cleanPlaceholder(statusInvF.text) : '';
+      const statusInventaris = rawInvStatus
+        ? (/^ada$/i.test(rawInvStatus) ? 'Ada' : 'Tidak')
+        : (existing ? existing.statusInventaris || 'Tidak' : 'Tidak');
+      const keteranganInventaris = ketInvF.present && ketInvF.text
+        ? ketInvF.text
+        : (existing ? existing.keteranganInventaris || '-' : '-');
+
+      const payload = {
+        nik: nik || (existing ? existing.nik || '-' : '-'),
+        nama,
+        departemen,
+        divisi: departemen,
+        jabatan,
+        lokasi,
+        status_karyawan,
+        status_jabatan,
+        tanggal_mulai,
+        akhir_jabatan,
+        statusInventaris,
+        keteranganInventaris,
+        updatedAt: serverTimestamp()
+      };
+
+      items.push({
+        rowNum,
+        action: existing ? 'update' : 'create',
+        existingId: existing ? existing.id : '',
+        payload,
+        reason: existing ? 'Perbarui data karyawan' : 'Tambah karyawan baru',
+        cols: [payload.nik || '-', payload.nama, payload.jabatan || '-', payload.lokasi || '-']
+      });
+    });
+
+    return {
+      target: 'karyawan',
+      title: 'Pratinjau Impor Excel — Master Karyawan',
+      fileName,
+      previewHeaders: ['Baris', 'Status', 'NIK', 'Nama Karyawan', 'Jabatan', 'Lokasi / Kebun', 'Keterangan'],
+      items
+    };
+  },
+
+  normalizeImportedStatusBarang(raw) {
+    const t = String(raw || '').trim().toLowerCase();
+    if (!t || t === '-') return '';
+    if (t === 'apn') return 'APN';
+    if (t === 'ex dpn' || t === 'ex-dpn' || t === 'exdpn') return 'Ex DPN';
+    if (t === 'sewa') return 'Sewa';
+    return String(raw).trim();
+  },
+
+  normalizeImportedHardwareStatus(raw) {
+    const t = String(raw || '').trim().toLowerCase();
+    if (!t || t === '-' || t === 'baik') return 'Baik';
+    if (t === 'aktif') return 'Aktif';
+    if (t === 'sedang diperbaiki' || t === 'maintenance') return 'Sedang Diperbaiki';
+    if (t === 'perlu servis') return 'Perlu Servis';
+    if (t === 'rusak' || t === 'offline') return 'Rusak';
+    return 'Baik';
+  },
+
+  buildHardwareImportPlan(rawRows, fileName) {
+    const isUnitEditor = this.isUnitEditor();
+    const assignedLower = isUnitEditor
+      ? this.getAssignedKebuns().map(u => this.normalizeLocationName(u).toLowerCase())
+      : [];
+    const existingHw = Array.isArray(Raw.hardware) ? Raw.hardware : [];
+    const existingNet = Array.isArray(Raw.network) ? Raw.network : [];
+    const existingEmps = Array.isArray(Raw.karyawan) ? Raw.karyawan : [];
+    const seenFileCodes = new Set();
+    const items = [];
+
+    const cleanPlaceholder = val => (val === '-' ? '' : val);
+
+    rawRows.forEach((rowObj, idx) => {
+      const normRow = {};
+      Object.entries(rowObj || {}).forEach(([k, v]) => {
+        const nk = this.normalizeExcelHeader(k);
+        if (nk) normRow[nk] = v;
+      });
+
+      const kodeF = this.pickExcelField(normRow, ['kode aset', 'kode inv', 'kode', 'asset tag', 'tagging']);
+      const jenisF = this.pickExcelField(normRow, ['jenis barang', 'jenis perangkat', 'kategori', 'jenis']);
+      const merekF = this.pickExcelField(normRow, ['merek & tipe', 'merek dan tipe', 'merek', 'merk & tipe', 'model', 'tipe']);
+      const lokasiF = this.pickExcelField(normRow, ['lokasi / kebun', 'lokasi', 'kebun', 'unit']);
+      const tahunF = this.pickExcelField(normRow, ['tahun perolehan', 'tahun']);
+      const statusBrgF = this.pickExcelField(normRow, ['status barang', 'kepemilikan aset', 'entitas barang']);
+      const kondisiF = this.pickExcelField(normRow, ['kondisi', 'kondisi / status', 'status kondisi', 'status']);
+      const snF = this.pickExcelField(normRow, ['serial number', 'nomor seri', 's/n', 'sn']);
+      const macF = this.pickExcelField(normRow, ['mac address', 'mac']);
+      const ipF = this.pickExcelField(normRow, ['alamat ip', 'ip address', 'ip']);
+      const pemegangF = this.pickExcelField(normRow, ['pemegang', 'pemegang perangkat', 'pic', 'penanggung jawab']);
+      const procF = this.pickExcelField(normRow, ['prosesor', 'processor', 'cpu']);
+      const ramF = this.pickExcelField(normRow, ['ram', 'memori']);
+      const storageF = this.pickExcelField(normRow, ['penyimpanan (hdd / ssd)', 'penyimpanan', 'storage', 'hdd / ssd', 'ssd']);
+      const ketF = this.pickExcelField(normRow, ['keterangan teknis', 'keterangan', 'catatan']);
+
+      const allBlank = [kodeF, jenisF, merekF, lokasiF, snF, pemegangF].every(f => !f.text);
+      if (allBlank) return;
+
+      const rowNum = idx + 2;
+      const kode = cleanPlaceholder(kodeF.text);
+      const existing = kode
+        ? (existingHw.find(h => String(h.kode || '').trim().toLowerCase() === kode.toLowerCase()) || null)
+        : null;
+      const jenis = cleanPlaceholder(jenisF.text) || (existing ? existing.jenis || '' : '');
+      const merek = cleanPlaceholder(merekF.text) || (existing ? existing.merek || '' : '');
+      const lokasi = this.normalizeLocationName(cleanPlaceholder(lokasiF.text) || (existing ? existing.lokasi || '' : ''));
+
+      const fail = reason => {
+        items.push({
+          rowNum,
+          action: 'error',
+          reason,
+          cols: [kode || '-', jenis || '-', merek || '-', lokasi || '-']
+        });
+      };
+
+      if (!kode) return fail('Kode Aset wajib diisi');
+      const codeKey = kode.toLowerCase();
+      if (seenFileCodes.has(codeKey)) return fail('Kode Aset duplikat di dalam file Excel');
+      seenFileCodes.add(codeKey);
+
+      const usedInNetwork = existingNet.some(n => String(n.kode || '').trim().toLowerCase() === codeKey);
+      if (usedInNetwork) return fail('Kode Aset sudah digunakan di Network & Server');
+
+      if (!jenis) return fail('Jenis Barang wajib diisi');
+      if (!merek) return fail('Merek & Tipe wajib diisi');
+      if (!lokasi) return fail('Lokasi / Kebun wajib diisi');
+
+      if (isUnitEditor) {
+        if (!assignedLower.includes(lokasi.toLowerCase())) {
+          return fail(`Lokasi "${lokasi}" di luar wilayah akses Anda`);
+        }
+        if (existing && existing.lokasi && !assignedLower.includes(this.normalizeLocationName(existing.lokasi).toLowerCase())) {
+          return fail('Aset terdaftar di luar wilayah akses Anda');
+        }
+      }
+
+      const rawPemegang = pemegangF.present ? pemegangF.text : (existing ? existing.pemegang || '' : '');
+      const isKantor = !rawPemegang || rawPemegang === '-' || rawPemegang.toLowerCase() === 'kantor';
+      let tipe_alokasi = isKantor ? 'kantor' : 'individu';
+      let pemegang = 'Kantor';
+      if (!isKantor) {
+        const matchedEmp = existingEmps.find(emp =>
+          String(emp.nama || '').trim().toLowerCase() === rawPemegang.toLowerCase()
+        );
+        pemegang = matchedEmp ? matchedEmp.nama : rawPemegang;
+      }
+
+      const status_barang = statusBrgF.present
+        ? this.normalizeImportedStatusBarang(statusBrgF.text)
+        : (existing ? existing.status_barang || '' : '');
+      if (status_barang && !['Ex DPN', 'APN', 'Sewa'].includes(status_barang)) {
+        return fail(`Status Barang "${status_barang}" tidak valid (gunakan Ex DPN, APN, atau Sewa)`);
+      }
+
+      const status = kondisiF.present
+        ? this.normalizeImportedHardwareStatus(kondisiF.text)
+        : (existing ? existing.status || 'Baik' : 'Baik');
+      const parsedYear = parseInt(cleanPlaceholder(tahunF.text), 10);
+      const tahun = Number.isFinite(parsedYear) && parsedYear >= 1990 && parsedYear <= 2100
+        ? parsedYear
+        : (existing && existing.tahun ? existing.tahun : new Date().getFullYear());
+      const sn = snF.present && cleanPlaceholder(snF.text)
+        ? cleanPlaceholder(snF.text)
+        : (existing ? existing.sn || '-' : '-');
+      const rawMac = macF.present ? cleanPlaceholder(macF.text) : (existing ? cleanPlaceholder(existing.mac) : '');
+      const mac = rawMac || '-';
+      const ip = ipF.present ? cleanPlaceholder(ipF.text) : (existing ? cleanPlaceholder(existing.ip) : '');
+
+      const hideSpecs = this.isNonComputerHardwareCategory(jenis);
+      const prosesor = hideSpecs
+        ? ''
+        : (procF.present ? cleanPlaceholder(procF.text) : (existing ? existing.prosesor || '' : ''));
+      const ram = hideSpecs
+        ? ''
+        : (ramF.present ? cleanPlaceholder(ramF.text) : (existing ? existing.ram || '' : ''));
+      const penyimpanan = hideSpecs
+        ? ''
+        : (storageF.present ? cleanPlaceholder(storageF.text) : (existing ? existing.penyimpanan || '' : ''));
+      const keterangan_teknis = ketF.present
+        ? cleanPlaceholder(ketF.text)
+        : (existing ? existing.keterangan_teknis || '' : '');
+
+      const payload = {
+        kode,
+        jenis,
+        merek,
+        sn,
+        mac,
+        ip,
+        tipe_alokasi,
+        pemegang,
+        lokasi,
+        status,
+        status_barang,
+        tahun,
+        prosesor,
+        ram,
+        penyimpanan,
+        keterangan_teknis,
+        updatedAt: serverTimestamp()
+      };
+
+      items.push({
+        rowNum,
+        action: existing ? 'update' : 'create',
+        existingId: existing ? existing.id : '',
+        payload,
+        reason: existing ? `Perbarui aset (${pemegang})` : `Tambah aset baru (${pemegang})`,
+        cols: [payload.kode, payload.jenis, payload.merek, payload.lokasi]
+      });
+    });
+
+    return {
+      target: 'hardware',
+      title: 'Pratinjau Impor Excel — Master Barang',
+      fileName,
+      previewHeaders: ['Baris', 'Status', 'Kode Aset', 'Jenis Barang', 'Merek & Tipe', 'Lokasi / Kebun', 'Keterangan'],
+      items
+    };
+  },
+
+  openExcelImportPreviewModal(plan) {
+    this.pendingExcelImport = plan;
+    const newCount = plan.items.filter(i => i.action === 'create').length;
+    const updateCount = plan.items.filter(i => i.action === 'update').length;
+    const errorCount = plan.items.filter(i => i.action === 'error').length;
+    const validCount = newCount + updateCount;
+
+    document.getElementById('modal-import-excel-title').textContent = plan.title;
+    document.getElementById('modal-import-excel-subtitle').textContent =
+      `File: ${plan.fileName} (${plan.items.length} baris terbaca)`;
+    document.getElementById('import-count-new').textContent = String(newCount);
+    document.getElementById('import-count-update').textContent = String(updateCount);
+    document.getElementById('import-count-error').textContent = String(errorCount);
+
+    const thead = document.getElementById('import-preview-thead');
+    const tbody = document.getElementById('import-preview-tbody');
+    thead.innerHTML = `<tr>${plan.previewHeaders.map(h => `<th>${this.escape(h)}</th>`).join('')}</tr>`;
+
+    tbody.innerHTML = plan.items.map(item => {
+      const badgeHtml = item.action === 'create'
+        ? '<span class="import-badge import-badge--new">Baru</span>'
+        : (item.action === 'update'
+            ? '<span class="import-badge import-badge--update">Update</span>'
+            : '<span class="import-badge import-badge--error">Error</span>');
+      return `
+        <tr>
+          <td>${item.rowNum}</td>
+          <td>${badgeHtml}</td>
+          ${item.cols.map(c => `<td>${this.escape(c)}</td>`).join('')}
+          <td>${this.escape(item.reason)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const statusEl = document.getElementById('import-excel-status');
+    if (statusEl) {
+      statusEl.textContent = validCount === 0
+        ? 'Tidak ada baris valid untuk diimpor. Periksa pesan error pada tabel di atas.'
+        : (errorCount > 0
+            ? `${errorCount} baris bermasalah akan dilewati otomatis; ${validCount} baris valid siap diimpor.`
+            : `${validCount} baris valid siap diimpor ke database.`);
+      statusEl.classList.toggle('error', validCount === 0);
+    }
+
+    const confirmBtn = document.getElementById('btn-confirm-import-excel');
+    if (confirmBtn) {
+      confirmBtn.disabled = validCount === 0;
+      confirmBtn.textContent = `Mulai Impor (${validCount})`;
+    }
+
+    this.openModal('modal-import-excel');
+  },
+
+  async executeExcelImport() {
+    if (!this.requireOperationalMutate()) return;
+    const plan = this.pendingExcelImport;
+    if (!plan || !Array.isArray(plan.items)) return;
+
+    const validItems = plan.items.filter(i => i.action === 'create' || i.action === 'update');
+    if (validItems.length === 0) return;
+
+    const confirmBtn = document.getElementById('btn-confirm-import-excel');
+    const statusEl = document.getElementById('import-excel-status');
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Mengimpor...';
+    }
+
+    try {
+      const BATCH_LIMIT = 450;
+      for (let i = 0; i < validItems.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        validItems.slice(i, i + BATCH_LIMIT).forEach(entry => {
+          if (entry.action === 'update' && entry.existingId) {
+            batch.update(doc(db, plan.target, entry.existingId), entry.payload);
+          } else {
+            batch.set(doc(collection(db, plan.target)), entry.payload);
+          }
+        });
+        await batch.commit();
+      }
+
+      const createdCount = validItems.filter(i => i.action === 'create').length;
+      const updatedCount = validItems.filter(i => i.action === 'update').length;
+      const skippedCount = plan.items.filter(i => i.action === 'error').length;
+
+      await this.logActivity(
+        'Impor Excel',
+        plan.target,
+        `${createdCount} baru, ${updatedCount} diperbarui (${plan.fileName})`
+      );
+
+      this.pendingExcelImport = null;
+      this.closeModal('modal-import-excel');
+      this.renderCurrentView();
+      this.showToast(
+        `Impor selesai: ${createdCount} baru, ${updatedCount} diperbarui${skippedCount > 0 ? `, ${skippedCount} dilewati` : ''}.`
+      );
+    } catch (err) {
+      console.error('Gagal mengeksekusi impor Excel:', err);
+      if (statusEl) {
+        statusEl.textContent = 'Gagal menyimpan ke database: ' + getUserFacingError(err);
+        statusEl.classList.add('error');
+      }
+      this.showToast('Gagal mengimpor Excel: ' + getUserFacingError(err), 'error');
+    } finally {
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Mulai Impor';
+      }
+    }
   },
 
   exportNetworkCSV() {
@@ -5903,6 +6507,11 @@ const App = {
 
     document.getElementById('btn-tambah-karyawan').addEventListener('click', () => this.openKaryawanModal());
     document.getElementById('btn-tambah-hardware').addEventListener('click', () => this.openHardwareModal());
+    document.getElementById('btn-import-karyawan-excel').addEventListener('click', () => this.triggerExcelImport('karyawan'));
+    document.getElementById('btn-import-hardware-excel').addEventListener('click', () => this.triggerExcelImport('hardware'));
+    document.getElementById('input-import-karyawan-excel').addEventListener('change', (e) => this.handleExcelFileChange('karyawan', e));
+    document.getElementById('input-import-hardware-excel').addEventListener('change', (e) => this.handleExcelFileChange('hardware', e));
+    document.getElementById('btn-confirm-import-excel').addEventListener('click', () => this.executeExcelImport());
     document.getElementById('btn-tambah-network').addEventListener('click', () => this.openNetworkModal());
     document.getElementById('btn-tambah-kendaraan').addEventListener('click', () => this.openKendaraanModal());
     document.getElementById('btn-tambah-kehadiran').addEventListener('click', () => this.openKehadiranModal());
