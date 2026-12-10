@@ -1,6 +1,6 @@
 /* Hallmark · checked: 2026-11-26 · genre: modern-minimal (inferred) · scope: app · redesign: polish
  * critique: restored global sizing reset; corrected mobile overflow and improved keyboard access
- * floor: manual checks passed (320–1920); sloplint unavailable · preserve: Agrinas green, logos, Firebase and app behavior
+ * floor: manual checks passed (320–1920); sloplint unavailable · preserve: Agrinas green, logos, Appwrite and app behavior
  * built: existing app screen · v2.0.0 */
 
 * {
