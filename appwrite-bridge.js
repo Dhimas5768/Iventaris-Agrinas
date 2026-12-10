@@ -2,6 +2,29 @@
 // APPWRITE BRIDGE - Adapter Appwrite Auth & Databases untuk app.js
 // =======================================================================
 const { Client, Account, Databases, ID, Query } = window.Appwrite;
+const IMPORT_THROTTLE_MS = 350;
+
+function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function isRateLimitError(error) {
+  return Boolean(error && (
+    Number(error.code) === 429 ||
+    error.type === 'general_rate_limit_exceeded'
+  ));
+}
+
+async function retryRateLimitedRequest(operation, retries = 2, delayMs = IMPORT_THROTTLE_MS) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isRateLimitError(error) || attempt >= retries) throw error;
+      await wait(delayMs * (attempt + 1));
+    }
+  }
+}
 
 const APPWRITE_ENDPOINT = 'https://sgp.cloud.appwrite.io/v1';
 const APPWRITE_PROJECT_ID = '6b1a2b220006ce39bc90';
@@ -91,23 +114,26 @@ function mapAuthError(err) {
 export const auth = { currentUser: null };
 const authListeners = new Set();
 let authInitialized = false;
-let pendingOldPassword = '';
 
 function toUserObj(u) {
   return u ? { uid: u.$id, email: u.email, displayName: u.name || '' } : null;
 }
 
+function invokeAuthCallback(callback, user) {
+  Promise.resolve()
+    .then(() => callback(user))
+    .catch(error => console.error('Gagal memproses perubahan autentikasi:', error));
+}
+
 function notifyAuth(user) {
   auth.currentUser = user;
-  authListeners.forEach(cb => {
-    try { cb(user); } catch (e) { console.error(e); }
-  });
+  authListeners.forEach(callback => invokeAuthCallback(callback, user));
 }
 
 export function onAuthStateChanged(_auth, callback) {
   authListeners.add(callback);
   if (authInitialized) {
-    Promise.resolve().then(() => callback(auth.currentUser));
+    invokeAuthCallback(callback, auth.currentUser);
   } else {
     authInitialized = true;
     account.get()
@@ -136,17 +162,6 @@ export async function signOut() {
   notifyAuth(null);
 }
 
-export const EmailAuthProvider = {
-  credential(email, password) {
-    return { email, password };
-  }
-};
-
-export async function reauthenticateWithCredential(user, credential) {
-  pendingOldPassword = credential ? credential.password : '';
-  return { user };
-}
-
 export async function updateProfile(user, { displayName }) {
   try {
     await account.updateName(displayName);
@@ -157,12 +172,15 @@ export async function updateProfile(user, { displayName }) {
   }
 }
 
-export async function updatePassword(_user, newPassword) {
+export async function updatePassword(_user, newPassword, oldPassword) {
   try {
-    await account.updatePassword(newPassword, pendingOldPassword || undefined);
-    pendingOldPassword = '';
+    if (typeof oldPassword !== 'string' || oldPassword.length === 0) {
+      const error = new Error('Password lama wajib diisi untuk mengganti password.');
+      error.code = 'auth/invalid-credential';
+      throw error;
+    }
+    await account.updatePassword(newPassword, oldPassword);
   } catch (err) {
-    pendingOldPassword = '';
     throw mapAuthError(err);
   }
 }
@@ -315,35 +333,69 @@ export async function deleteDoc(docRef) {
   await databases.deleteDocument(DB_ID, tableId, appwriteId);
 }
 
-export function writeBatch() {
+export function writeBatch(_db, options = {}) {
   const ops = [];
+  const throttleMs = Number.isFinite(options.throttleMs) ? options.throttleMs : 0;
+  const retries = Number.isFinite(options.retries) ? options.retries : 0;
   return {
     set(docRef, data, options) { ops.push({ type: 'set', docRef, data, options }); },
     update(docRef, data) { ops.push({ type: 'update', docRef, data }); },
     delete(docRef) { ops.push({ type: 'delete', docRef }); },
     async commit() {
       for (const op of ops) {
-        if (op.type === 'set') await setDoc(op.docRef, op.data, op.options);
-        else if (op.type === 'update') await updateDoc(op.docRef, op.data);
-        else if (op.type === 'delete') await deleteDoc(op.docRef);
+        if (throttleMs > 0) await wait(throttleMs);
+        await retryRateLimitedRequest(async () => {
+          if (op.type === 'set') return setDoc(op.docRef, op.data, op.options);
+          if (op.type === 'update') return updateDoc(op.docRef, op.data);
+          if (op.type === 'delete') return deleteDoc(op.docRef);
+        }, retries, throttleMs || IMPORT_THROTTLE_MS);
       }
     }
   };
 }
 
+export async function addDocWithRetry(colRef, data, options = {}) {
+  const tableId = getTableId(colRef.col);
+  const docId = ID.unique();
+  const docRef = { _type: 'doc', col: colRef.col, id: docId, path: `${colRef.col}/${docId}` };
+  const appwriteId = toAppwriteDocId(colRef.col, docId);
+  const packed = packRecord(colRef.col, docId, data);
+  const throttleMs = Number.isFinite(options.throttleMs) ? options.throttleMs : IMPORT_THROTTLE_MS;
+  const retries = Number.isFinite(options.retries) ? options.retries : 2;
+
+  await wait(throttleMs);
+  await retryRateLimitedRequest(
+    () => databases.createDocument(DB_ID, tableId, appwriteId, packed),
+    retries,
+    throttleMs
+  );
+  return docRef;
+}
+
 export function onSnapshot(target, onNext, onError) {
   let active = true;
   let timer = null;
+  let emitVersion = 0;
   const colName = target.col;
   const tableId = getTableId(colName);
 
   const emit = async () => {
     if (!active) return;
+    const version = ++emitVersion;
     try {
       const snap = target._type === 'doc' ? await getDoc(target) : await getDocs(target);
-      if (active) onNext(snap);
+      if (active && version === emitVersion) await onNext(snap);
     } catch (err) {
-      if (active && onError) onError(err);
+      if (!active || version !== emitVersion) return;
+      if (onError) {
+        try {
+          await onError(err);
+        } catch (callbackError) {
+          console.error(`Callback error listener ${colName}:`, callbackError);
+        }
+      } else {
+        console.error(`Gagal memuat data listener ${colName}:`, err);
+      }
     }
   };
 
@@ -366,7 +418,11 @@ export function onSnapshot(target, onNext, onError) {
     active = false;
     clearTimeout(timer);
     if (typeof unsubRealtime === 'function') {
-      try { unsubRealtime(); } catch (_) {}
+      try {
+        unsubRealtime();
+      } catch (err) {
+        console.warn(`Gagal menghentikan listener realtime ${colName}:`, err);
+      }
     }
   };
 }

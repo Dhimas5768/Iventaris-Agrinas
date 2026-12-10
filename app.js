@@ -11,13 +11,12 @@ import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
-  EmailAuthProvider,
-  reauthenticateWithCredential,
   updateProfile,
   updatePassword,
   collection,
   doc,
   addDoc,
+  addDocWithRetry,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -30,7 +29,7 @@ import {
   orderBy,
   limit,
   serverTimestamp
-} from "./appwrite-bridge.js?v=20261210-appwrite-3";
+} from "./appwrite-bridge.js?v=20261210-appwrite-4";
 
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL, 'dhimasarrasy@gmail.com'];
@@ -275,6 +274,9 @@ const App = {
   globalKeyword: '',
   expandedKaryawanIds: new Set(),
   dateRefreshTimer: null,
+  realtimeGeneration: 0,
+  realtimeRestartTimer: null,
+  realtimeCleanupAt: 0,
   assetDeepLinkHandled: false,
   publicQrData: null,
   pendingAvatarData: '',
@@ -415,6 +417,8 @@ const App = {
     document.getElementById('settings-name').value = displayName;
     document.getElementById('settings-email').value = email;
     document.getElementById('settings-password').value = '';
+    document.getElementById('settings-old-password').value = '';
+    document.getElementById('settings-old-password').required = false;
     this.updateRoleUI(user);
     this.updateReportSignatureNames();
     this.renderAdminEmailList();
@@ -463,7 +467,7 @@ const App = {
       if (prevKey !== nextKey && State.unsubscribers.length > 0 && !this._restartingScopedListeners) {
         this._restartingScopedListeners = true;
         try {
-          this.startRealtimeListeners();
+          this.restartRealtimeListeners();
         } finally {
           this._restartingScopedListeners = false;
         }
@@ -1450,14 +1454,48 @@ const App = {
   },
 
   // --- REAL-TIME APPWRITE LISTENERS ---
-  startRealtimeListeners() {
-    this.stopRealtimeListeners({ keepAccess: true });
+  startRealtimeListeners(skipCleanup = false) {
+    if (!skipCleanup) {
+      this.stopRealtimeListeners({ keepAccess: true });
+      if (this.realtimeCleanupAt) {
+        const delay = Math.max(0, 350 - (Date.now() - this.realtimeCleanupAt));
+        this.realtimeCleanupAt = 0;
+        if (delay > 0) {
+          const generation = this.realtimeGeneration;
+          this.realtimeRestartTimer = setTimeout(() => {
+            this.realtimeRestartTimer = null;
+            if (generation === this.realtimeGeneration && State.user) {
+              this.startRealtimeListeners(true);
+            }
+          }, delay);
+          return;
+        }
+      }
+    }
+    if (this.realtimeRestartTimer) {
+      clearTimeout(this.realtimeRestartTimer);
+      this.realtimeRestartTimer = null;
+    }
+    this.realtimeGeneration += 1;
+    const generation = this.realtimeGeneration;
+    const isCurrentSession = () =>
+      generation === this.realtimeGeneration && Boolean(State.user);
+    const listenSnapshot = (target, onNext, onError) => onSnapshot(
+      target,
+      async snapshot => {
+        if (isCurrentSession()) await onNext(snapshot);
+      },
+      async error => {
+        if (isCurrentSession() && onError) await onError(error);
+      }
+    );
+
     this.assetDeepLinkHandled = false;
     State.hardwareLoaded = false;
     State.networkLoaded = false;
     this.renderDashboard();
 
-    const unsubAdminRoles = onSnapshot(doc(db, 'settings', 'roles'), async (snapshot) => {
+    const unsubAdminRoles = listenSnapshot(doc(db, 'settings', 'roles'), async (snapshot) => {
       const settings = snapshot.exists() ? snapshot.data() : {};
       const itList = this.normalizeAdminEmails(
         Array.isArray(settings.itEmails) ? settings.itEmails : settings.adminEmails
@@ -1470,6 +1508,7 @@ const App = {
       State.kebunUsers = cleanedKebunUsers;
       State.kebunEditEmails = this.normalizeKebunEditEmails(settings.kebunEditEmails);
       await this.syncLegacyKebunUsersIfIT(cleanedKebunUsers, hasLegacyChanges);
+      if (!isCurrentSession()) return;
       this.renderAdminEmailList();
       this.renderEditEmailList();
       this.renderKebunUserList();
@@ -1481,7 +1520,7 @@ const App = {
       console.error('Gagal menyinkronkan daftar akses pengelola:', error);
     });
 
-    const unsubItSupportSettings = onSnapshot(doc(db, 'settings', 'it_support'), (snapshot) => {
+    const unsubItSupportSettings = listenSnapshot(doc(db, 'settings', 'it_support'), (snapshot) => {
       this.applyItSupportPhone(
         snapshot.exists() ? snapshot.data().whatsappNumber : DEFAULT_IT_SUPPORT_PHONE
       );
@@ -1497,7 +1536,7 @@ const App = {
         : collection(db, colName)
     );
 
-    const unsubKaryawan = onSnapshot(scopedQuery('karyawan'), (snapshot) => {
+    const unsubKaryawan = listenSnapshot(scopedQuery('karyawan'), (snapshot) => {
       Raw.karyawan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       this.renderCurrentView();
@@ -1506,7 +1545,7 @@ const App = {
       console.error('Gagal menyinkronkan data karyawan:', error);
     });
 
-    const unsubHardware = onSnapshot(scopedQuery('hardware'), (snapshot) => {
+    const unsubHardware = listenSnapshot(scopedQuery('hardware'), (snapshot) => {
       Raw.hardware = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       State.hardwareLoaded = true;
@@ -1517,7 +1556,7 @@ const App = {
       console.error('Gagal menyinkronkan data hardware:', error);
     });
 
-    const unsubNetwork = onSnapshot(scopedQuery('network'), (snapshot) => {
+    const unsubNetwork = listenSnapshot(scopedQuery('network'), (snapshot) => {
       Raw.network = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       State.networkLoaded = true;
@@ -1528,7 +1567,7 @@ const App = {
       console.error('Gagal menyinkronkan data network:', error);
     });
 
-    const unsubKendaraan = onSnapshot(scopedQuery('kendaraan'), (snapshot) => {
+    const unsubKendaraan = listenSnapshot(scopedQuery('kendaraan'), (snapshot) => {
       Raw.kendaraan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       this.renderCurrentView();
@@ -1537,7 +1576,7 @@ const App = {
       console.error('Gagal menyinkronkan data kendaraan:', error);
     });
 
-    const unsubKehadiran = onSnapshot(scopedQuery('kehadiran'), (snapshot) => {
+    const unsubKehadiran = listenSnapshot(scopedQuery('kehadiran'), (snapshot) => {
       Raw.kehadiran = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.applyDataScope();
       this.renderCurrentView();
@@ -1546,7 +1585,7 @@ const App = {
       console.error('Gagal menyinkronkan data kehadiran:', error);
     });
 
-    const unsubKebun = onSnapshot(scopedQuery('kebun', 'nama_kebun'), (snapshot) => {
+    const unsubKebun = listenSnapshot(scopedQuery('kebun', 'nama_kebun'), (snapshot) => {
       Raw.kebun = snapshot.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_kebun || '').localeCompare(String(b.nama_kebun || ''), 'id', { numeric: true }));
@@ -1559,7 +1598,7 @@ const App = {
       console.error('Gagal menyinkronkan data kebun:', error);
     });
 
-    const unsubJabatan = onSnapshot(collection(db, 'jabatan'), (snapshot) => {
+    const unsubJabatan = listenSnapshot(collection(db, 'jabatan'), (snapshot) => {
       Raw.jabatan = snapshot.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_jabatan || '').localeCompare(String(b.nama_jabatan || ''), 'id', { numeric: true }));
@@ -1576,7 +1615,7 @@ const App = {
       orderBy('timestamp', 'desc'),
       limit(8)
     );
-    const unsubActivityLogs = State.assignedKebun ? null : onSnapshot(activityQuery, (snapshot) => {
+    const unsubActivityLogs = State.assignedKebun ? null : listenSnapshot(activityQuery, (snapshot) => {
       State.activityLogs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       this.renderDashboard();
       this.renderDataUpdateStamp();
@@ -1598,9 +1637,39 @@ const App = {
     ].filter(Boolean);
   },
 
+  restartRealtimeListeners() {
+    const hadSubscriptions = State.unsubscribers.length > 0;
+    this.stopRealtimeListeners({ keepAccess: true });
+    if (!hadSubscriptions || !State.user) {
+      this.startRealtimeListeners(true);
+      return;
+    }
+
+    const generation = this.realtimeGeneration;
+    this.realtimeRestartTimer = setTimeout(() => {
+      this.realtimeRestartTimer = null;
+      if (generation === this.realtimeGeneration && State.user) {
+        this.startRealtimeListeners(true);
+      }
+    }, 350);
+  },
+
   stopRealtimeListeners(options = {}) {
-    State.unsubscribers.forEach(unsub => unsub());
+    this.realtimeGeneration += 1;
+    if (this.realtimeRestartTimer) {
+      clearTimeout(this.realtimeRestartTimer);
+      this.realtimeRestartTimer = null;
+    }
+    const unsubscribers = State.unsubscribers;
     State.unsubscribers = [];
+    if (unsubscribers.length > 0) this.realtimeCleanupAt = Date.now();
+    unsubscribers.forEach(unsubscribe => {
+      try {
+        unsubscribe();
+      } catch (error) {
+        console.warn('Gagal menghentikan listener realtime:', error);
+      }
+    });
     this.resetSessionData(options);
   },
 
@@ -4654,14 +4723,14 @@ const App = {
   csvCell(value) {
     let text = String(value == null ? '' : value);
     // Cegah formula injection di Excel/Sheets; "-" tunggal (placeholder) dibiarkan.
-    if (text !== '-' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    if (text !== '-' && /^[\s\u0000-\u001f\u007f-\u009f\uFEFF]*[=+\-@]/.test(text)) text = `'${text}`;
     return `"${text.replace(/"/g, '""')}"`;
   },
 
   excelCell(value) {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     const text = String(value == null ? '' : value);
-    if (text !== '-' && /^[=+\-@\t\r]/.test(text)) return `'${text}`;
+    if (text !== '-' && /^[\s\u0000-\u001f\u007f-\u009f\uFEFF]*[=+\-@]/.test(text)) return `'${text}`;
     return text;
   },
 
@@ -5027,6 +5096,7 @@ const App = {
         });
       };
 
+      if (!nik) return fail('NIK/NIP wajib diisi');
       if (!nama) return fail('Nama Karyawan wajib diisi');
       if (rawLokasi && !locInfo.isKnown) {
         return fail(`Lokasi "${rawLokasi}" tidak ditemukan di Master Kebun.`);
@@ -5372,7 +5442,7 @@ const App = {
     try {
       const BATCH_LIMIT = 450;
       for (let i = 0; i < validItems.length; i += BATCH_LIMIT) {
-        const batch = writeBatch(db);
+        const batch = writeBatch(db, { throttleMs: 350, retries: 2 });
         validItems.slice(i, i + BATCH_LIMIT).forEach(entry => {
           if (entry.action === 'update' && entry.existingId) {
             batch.update(doc(db, plan.target, entry.existingId), entry.payload);
@@ -5635,9 +5705,7 @@ const App = {
       submitBtn.textContent = 'Menyimpan...';
     }
     try {
-      const credential = EmailAuthProvider.credential(State.user.email, currentPass);
-      await reauthenticateWithCredential(State.user, credential);
-      await updatePassword(State.user, newPass);
+      await updatePassword(State.user, newPass, currentPass);
       this.closeModal('modal-change-password');
       document.getElementById('form-change-password').reset();
       this.showToast('Password akun Anda berhasil diperbarui.');
@@ -5893,22 +5961,38 @@ const App = {
     if (!this.requireIT() || !State.user) return;
 
     const newName = document.getElementById('settings-name').value.trim();
-    const newPass = document.getElementById('settings-password').value.trim();
+    const oldPass = document.getElementById('settings-old-password').value;
+    const newPass = document.getElementById('settings-password').value;
 
     try {
       if (newPass && newPass.length < 8) {
         this.showToast('Kata sandi baru minimal 8 karakter.', 'warning');
         return;
       }
+      if (newPass && !oldPass) {
+        this.showToast('Masukkan password lama untuk mengganti password.', 'warning');
+        return;
+      }
 
-      await updateProfile(State.user, { displayName: newName });
       if (newPass) {
-        await updatePassword(State.user, newPass);
+        await updatePassword(State.user, newPass, oldPass);
+      }
+      try {
+        await updateProfile(State.user, { displayName: newName });
+      } catch (err) {
+        if (newPass) {
+          this.showToast('Password berhasil diperbarui, tetapi nama belum tersimpan: ' + getUserFacingError(err), 'error');
+          return;
+        }
+        throw err;
       }
       this.updateProfileUI(State.user);
-      this.showToast('Profil akun berhasil diperbarui.');
+      document.getElementById('settings-old-password').value = '';
+      this.showToast(newPass ? 'Nama dan password akun berhasil diperbarui.' : 'Profil akun berhasil diperbarui.');
     } catch (err) {
-      if (err.code === 'auth/requires-recent-login') {
+      if (newPass && (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password')) {
+        this.showToast('Password lama yang Anda masukkan salah. Nama tidak diubah.', 'error');
+      } else if (err.code === 'auth/requires-recent-login') {
         this.showToast('Demi keamanan, silakan keluar lalu masuk kembali sebelum mengganti kata sandi.', 'warning');
       } else {
         this.showToast('Gagal memperbarui profil: ' + getUserFacingError(err), 'error');
@@ -5959,6 +6043,7 @@ const App = {
     reader.onload = async (e) => {
       let importedCount = 0;
       let skippedCount = 0;
+      let invalidKeyCount = 0;
       try {
         const data = JSON.parse(e.target.result);
         if (!this.requireAdmin()) return;
@@ -5987,6 +6072,12 @@ const App = {
           if (name === 'jabatan') return norm(item.kode_jabatan);
           return `${norm(item.tanggal)}|${norm(item.nik_karyawan)}`;
         };
+        const hasUniqueKey = (name, item) => {
+          if (name === 'kehadiran') {
+            return Boolean(norm(item.tanggal) && norm(item.nik_karyawan));
+          }
+          return Boolean(keyOf(name, item));
+        };
 
         for (const collectionName of collectionNames) {
           if (!Array.isArray(data[collectionName])) continue;
@@ -5995,14 +6086,18 @@ const App = {
               throw new Error('File cadangan berisi data yang tidak valid.');
             }
             const key = keyOf(collectionName, item);
-            if (key && key !== '|' && seenKeys[collectionName].has(key)) {
+            if (!hasUniqueKey(collectionName, item)) {
+              invalidKeyCount += 1;
+              continue;
+            }
+            if (seenKeys[collectionName].has(key)) {
               skippedCount += 1;
               continue;
             }
-            if (key && key !== '|') seenKeys[collectionName].add(key);
+            seenKeys[collectionName].add(key);
             const record = { ...item };
             delete record.id;
-            await addDoc(collection(db, collectionName), {
+            await addDocWithRetry(collection(db, collectionName), {
               ...record,
               updatedAt: serverTimestamp()
             });
@@ -6012,14 +6107,19 @@ const App = {
 
         fileInput.value = '';
         if (importedCount === 0) {
-          if (skippedCount > 0) {
-            this.showToast(`Tidak ada data baru. ${skippedCount} data dilewati karena sudah ada.`, 'warning');
+          if (skippedCount > 0 || invalidKeyCount > 0) {
+            const skippedReasons = [];
+            if (skippedCount) skippedReasons.push(`${skippedCount} duplikat`);
+            if (invalidKeyCount) skippedReasons.push(`${invalidKeyCount} baris tanpa kunci unik`);
+            this.showToast(`Tidak ada data baru. ${skippedReasons.join(', ')} dilewati.`, 'warning');
             return;
           }
           throw new Error('File cadangan tidak berisi data untuk dipulihkan.');
         }
         await this.logActivity('Impor', 'data', `${importedCount} data dipulihkan`);
-        this.showToast(`${importedCount} data berhasil diimpor${skippedCount ? `, ${skippedCount} data duplikat dilewati` : ''}.`);
+        this.showToast(
+          `${importedCount} data berhasil diimpor${skippedCount ? `, ${skippedCount} duplikat dilewati` : ''}${invalidKeyCount ? `, ${invalidKeyCount} baris tanpa kunci unik dilewati` : ''}.`
+        );
       } catch (err) {
         fileInput.value = '';
         const partialImport = importedCount
@@ -7022,6 +7122,11 @@ const App = {
     document.getElementById('form-kehadiran').addEventListener('submit', (e) => this.saveKehadiran(e));
     document.getElementById('form-kebun').addEventListener('submit', (e) => this.saveKebun(e));
     document.getElementById('form-jabatan').addEventListener('submit', (e) => this.saveJabatan(e));
+    const settingsPassword = document.getElementById('settings-password');
+    const settingsOldPassword = document.getElementById('settings-old-password');
+    settingsPassword.addEventListener('input', () => {
+      settingsOldPassword.required = Boolean(settingsPassword.value);
+    });
     document.getElementById('form-update-profile').addEventListener('submit', (e) => this.saveProfile(e));
     document.getElementById('form-change-password').addEventListener('submit', (e) => this.submitChangePassword(e));
     document.getElementById('avatar-file-input').addEventListener('change', (e) => this.handleAvatarFileChange(e));
