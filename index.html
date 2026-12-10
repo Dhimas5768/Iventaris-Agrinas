@@ -1051,7 +1051,7 @@
 
           <div class="settings-card" id="kebun-user-card" data-admin-only data-it-only>
             <h3>User Unit / Kebun</h3>
-            <p class="settings-desc">Akun di sini dibatasi sesuai lokasi unit yang dipilih, dengan hak akses <strong>Lihat Saja</strong> atau <strong>Editor Unit (Tambah &amp; Edit)</strong> sesuai konfigurasi akun. Akun login tetap dibuat di Firebase Authentication, lalu daftarkan email dan pilih lokasinya di sini.</p>
+            <p class="settings-desc">Akun di sini dibatasi sesuai lokasi unit yang dipilih, dengan hak akses <strong>Lihat Saja</strong> atau <strong>Editor Unit (Tambah &amp; Edit)</strong> sesuai konfigurasi akun. Akun login tetap dibuat di Appwrite Authentication, lalu daftarkan email dan pilih lokasinya di sini.</p>
             <ul id="kebun-user-list" class="admin-email-list" aria-label="Daftar User Unit / Kebun"></ul>
             <form id="form-kebun-user">
               <div class="form-group" style="margin-bottom: 12px;">
@@ -1119,7 +1119,7 @@
               </div>
               <div class="form-group" style="margin-bottom: 16px;">
                 <label for="settings-password">Password Baru (kosongkan jika tidak diubah)</label>
-                <input type="password" id="settings-password" placeholder="Minimal 6 karakter">
+                <input type="password" id="settings-password" minlength="8" placeholder="Minimal 8 karakter">
               </div>
               <button type="submit" class="btn btn-primary">Simpan Perubahan Akun</button>
             </form>
@@ -1928,12 +1928,12 @@
               <input type="password" id="change-password-current" required placeholder="Masukkan password saat ini" autocomplete="current-password">
             </div>
             <div class="form-group col-span-2">
-              <label for="change-password-new">Password Baru (min. 6 karakter) <span style="color:var(--danger)">*</span></label>
-              <input type="password" id="change-password-new" required minlength="6" placeholder="Masukkan password baru" autocomplete="new-password">
+              <label for="change-password-new">Password Baru (min. 8 karakter) <span style="color:var(--danger)">*</span></label>
+              <input type="password" id="change-password-new" required minlength="8" placeholder="Minimal 8 karakter" autocomplete="new-password">
             </div>
             <div class="form-group col-span-2">
               <label for="change-password-confirm">Konfirmasi Password Baru <span style="color:var(--danger)">*</span></label>
-              <input type="password" id="change-password-confirm" required minlength="6" placeholder="Ketik ulang password baru" autocomplete="new-password">
+              <input type="password" id="change-password-confirm" required minlength="8" placeholder="Minimal 8 karakter" autocomplete="new-password">
             </div>
           </div>
           <p id="change-password-status" class="admin-access-status" role="alert" aria-live="polite" style="margin-top: 10px;"></p>
@@ -2062,9 +2062,9 @@
     </div>
   </div>
 
-  <!-- SCRIPT LOGIKA APLIKASI (ES MODULE UNTUK FIREBASE SDK) -->
+  <script src="https://cdn.jsdelivr.net/npm/appwrite@16.1.0"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261209-14"></script>
+  <script type="module" src="app.js?v=20261210-appwrite-3"></script>
 </body>
 </html>

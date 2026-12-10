@@ -1,23 +1,20 @@
 /**
  * =======================================================================
  * SISTEM MANAJEMEN INVENTARIS IT - PT AGRINAS PALMA NUSANTARA CRO 6
- * Cloud Engine: Firebase Authentication & Cloud Firestore (Real-Time)
+ * Cloud Engine: Appwrite Authentication & Appwrite Databases (Real-Time)
  * =======================================================================
  */
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
-  getAuth,
+  auth,
+  db,
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   EmailAuthProvider,
   reauthenticateWithCredential,
   updateProfile,
-  updatePassword
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import {
-  getFirestore,
+  updatePassword,
   collection,
   doc,
   addDoc,
@@ -33,31 +30,14 @@ import {
   orderBy,
   limit,
   serverTimestamp
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+} from "./appwrite-bridge.js?v=20261210-appwrite-3";
 
-// =======================================================================
-// 1. TEMPELKAN KONFIGURASI FIREBASE ANDA DI SINI
-// =======================================================================
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBd8QL2J0dAw52EUEiFtD8Y_KGswBSFtdU",
-  authDomain: "inventory-it-ba0c7.firebaseapp.com",
-  projectId: "inventory-it-ba0c7",
-  storageBucket: "inventory-it-ba0c7.firebasestorage.app",
-  messagingSenderId: "963542257434",
-  appId: "1:963542257434:web:e6aeb6289193b8745ee6a3",
-  measurementId: "G-PXWQL31TN8"
-};
-
-// Inisialisasi Firebase
-const firebaseApp = initializeApp(firebaseConfig);
-const auth = getAuth(firebaseApp);
-const db = getFirestore(firebaseApp);
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
-const DEFAULT_IT_EMAILS = [ADMIN_EMAIL];
+const DEFAULT_IT_EMAILS = [ADMIN_EMAIL, 'dhimasarrasy@gmail.com'];
 const DEFAULT_EDIT_EMAILS = ['pimpinan@agrinas.co.id', 'hrd@agrinas.co.id', 'elvis@agrinas.co.id'];
 const DEFAULT_USER_ROLES = {
   'admin@agrinas.co.id': 'Admin Agrinas',
+  'dhimasarrasy@gmail.com': 'Admin Agrinas',
   'pimpinan@agrinas.co.id': 'Pimpinan',
   'hrd@agrinas.co.id': 'HRD',
   'manajer@agrinas.co.id': 'Manajer IT',
@@ -65,6 +45,7 @@ const DEFAULT_USER_ROLES = {
 };
 const USER_PROFILE_BY_EMAIL = {
   'admin@agrinas.co.id': { name: 'Admin Agrinas', role: 'Admin Agrinas', initial: 'A' },
+  'dhimasarrasy@gmail.com': { name: 'Admin IT', role: 'Admin Agrinas', initial: 'D' },
   'manajer@agrinas.co.id': { name: 'Manajer IT', role: 'Manajer IT', initial: 'M' },
   'pimpinan@agrinas.co.id': { name: 'Pimpinan', role: 'Pimpinan', initial: 'P' },
   'hrd@agrinas.co.id': { name: 'HRD', role: 'HRD', initial: 'H' },
@@ -150,7 +131,7 @@ function getUserFacingError(error) {
   const message = error && typeof error.message === 'string'
     ? error.message
     : 'Silakan coba lagi.';
-  return message.replace(/\b(?:Cloud\s+Firestore|Firestore|Firebase(?:\s+Authentication|Error)?)\b/gi, 'sistem');
+  return message.replace(/\bAppwrite(?:\s+(?:Authentication|Auth|Databases|Cloud|Error))?\b/gi, 'sistem');
 }
 
 // =======================================================================
@@ -228,7 +209,7 @@ const DEFAULT_JABATAN = [
 ];
 
 // =======================================================================
-// 3. STATE & REAL-TIME LISTENERS FIRESTORE
+// 3. STATE & REAL-TIME LISTENERS APPWRITE
 // =======================================================================
 const State = {
   user: null,
@@ -259,7 +240,7 @@ const State = {
   unsubscribers: []
 };
 
-// Data mentah dari Firestore; State.* berisi data yang sudah dibatasi sesuai role (User Kebun)
+// Data mentah dari Appwrite; State.* berisi data yang sudah dibatasi sesuai role (User Kebun)
 const Raw = {
   karyawan: [],
   hardware: [],
@@ -310,7 +291,7 @@ const App = {
     this.listenAuthState();
   },
 
-  // --- AUTENTIKASI FIREBASE ---
+  // --- AUTENTIKASI APPWRITE ---
   listenAuthState() {
     const loginOverlay = document.getElementById('login-overlay');
     onAuthStateChanged(auth, async (user) => {
@@ -796,7 +777,7 @@ const App = {
     return result;
   },
 
-  // Akun bawaan (kode) selalu berlaku; daftar dari Firestore (settings/roles.kebunUsers) mendukung string lama & array multi-unit.
+  // Akun bawaan (kode) selalu berlaku; daftar dari Appwrite (settings/roles.kebunUsers) mendukung string lama & array multi-unit.
   normalizeKebunUsers(value) {
     const normalized = {};
     Object.entries(DEFAULT_KEBUN_USERS).forEach(([email, units]) => {
@@ -824,7 +805,7 @@ const App = {
   normalizeAdminEmails(emails) {
     const list = Array.isArray(emails) ? emails : [];
     const normalized = [...new Set([
-      ADMIN_EMAIL,
+      ...DEFAULT_IT_EMAILS,
       ...list
         .filter(email => typeof email === 'string')
         .map(email => email.trim().toLowerCase())
@@ -839,7 +820,7 @@ const App = {
       emails
         .filter(email => typeof email === 'string')
         .map(email => email.trim().toLowerCase())
-        .filter(email => email.includes('@') && email !== ADMIN_EMAIL)
+        .filter(email => email.includes('@') && !DEFAULT_IT_EMAILS.includes(email))
     )];
   },
 
@@ -937,7 +918,7 @@ const App = {
       State.kebunEditEmails = this.normalizeKebunEditEmails(settings.kebunEditEmails);
       await this.syncLegacyKebunUsersIfIT(cleanedKebunUsers, hasLegacyChanges);
     } catch (error) {
-      console.error('Gagal membaca daftar akses pengelola dari Firestore:', error);
+      console.error('Gagal membaca daftar akses pengelola dari Appwrite:', error);
       State.itEmails = [...DEFAULT_IT_EMAILS];
       State.adminEmails = [...DEFAULT_IT_EMAILS];
       State.editEmails = [...DEFAULT_EDIT_EMAILS];
@@ -951,7 +932,7 @@ const App = {
     const list = document.getElementById('admin-email-list');
     if (!list) return;
     list.innerHTML = State.itEmails.map(email => {
-      const isPrimary = email === ADMIN_EMAIL;
+      const isPrimary = DEFAULT_IT_EMAILS.includes(email);
       return `
       <li class="admin-email-item">
         <span>${this.escape(email)}${isPrimary ? ' (default)' : ''}</span>
@@ -1014,7 +995,7 @@ const App = {
   async removeAdminEmail(email) {
     if (!this.requireIT()) return;
     const normalizedEmail = email.trim().toLowerCase();
-    if (normalizedEmail === ADMIN_EMAIL) {
+    if (DEFAULT_IT_EMAILS.includes(normalizedEmail)) {
       this.setAdminAccessStatus('Akun Super Admin default tidak dapat dihapus agar sistem tidak terkunci.', true);
       this.showToast('Akun Super Admin default tidak dapat dihapus.', 'warning');
       return;
@@ -1468,7 +1449,7 @@ const App = {
     }
   },
 
-  // --- REAL-TIME FIRESTORE LISTENERS ---
+  // --- REAL-TIME APPWRITE LISTENERS ---
   startRealtimeListeners() {
     this.stopRealtimeListeners({ keepAccess: true });
     this.assetDeepLinkHandled = false;
@@ -1506,7 +1487,7 @@ const App = {
       );
     }, (error) => {
       console.error('Gagal menyinkronkan nomor WhatsApp IT Support:', error);
-      this.setItSupportSettingsStatus('Nomor WhatsApp tidak dapat disinkronkan. Periksa koneksi atau izin Firestore.', true);
+      this.setItSupportSettingsStatus('Nomor WhatsApp tidak dapat disinkronkan. Periksa koneksi atau izin sistem.', true);
     });
 
     const kebunScopeList = State.assignedKebuns.slice(0, 30);
@@ -2686,7 +2667,7 @@ const App = {
       return { updatedDocsCount: 0, updatedUsersCount: 0 };
     }
 
-    // 1. Update seluruh data operasional di Firestore memakai writeBatch (aman untuk jumlah dokumen banyak)
+    // 1. Update seluruh data operasional di Appwrite memakai writeBatch (aman untuk jumlah dokumen banyak)
     const operationalCollections = ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'];
     const refsToUpdate = [];
     const seenPaths = new Set();
@@ -5636,8 +5617,8 @@ const App = {
     };
     setStatus('', false);
 
-    if (newPass.length < 6) {
-      setStatus('Password baru minimal harus terdiri dari 6 karakter.');
+    if (newPass.length < 8) {
+      setStatus('Password baru minimal harus terdiri dari 8 karakter.');
       return;
     }
     if (newPass !== confirmPass) {
@@ -5665,7 +5646,7 @@ const App = {
       if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
         setStatus('Password lama yang Anda masukkan salah.');
       } else if (err.code === 'auth/weak-password') {
-        setStatus('Password baru terlalu lemah. Gunakan minimal 6 karakter.');
+        setStatus('Password baru terlalu lemah. Gunakan minimal 8 karakter.');
       } else if (err.code === 'auth/too-many-requests') {
         setStatus('Terlalu banyak percobaan gagal. Silakan tunggu beberapa saat lalu coba lagi.');
       } else {
@@ -5679,7 +5660,7 @@ const App = {
     }
   },
 
-  // --- UBAH FOTO PROFIL (KOMPRESI CANVAS & SIMPAN KE FIRESTORE) ---
+  // --- UBAH FOTO PROFIL (KOMPRESI CANVAS & SIMPAN KE APPWRITE) ---
   isValidAvatarDataUri(photoData) {
     return typeof photoData === 'string' &&
       photoData.length <= 350000 &&
@@ -5906,7 +5887,7 @@ const App = {
     }
   },
 
-  // --- PENGATURAN (BACKUP, RESTORE & PROFIL FIREBASE) ---
+  // --- PENGATURAN (BACKUP, RESTORE & PROFIL APPWRITE) ---
   async saveProfile(e) {
     e.preventDefault();
     if (!this.requireIT() || !State.user) return;
@@ -5915,8 +5896,8 @@ const App = {
     const newPass = document.getElementById('settings-password').value.trim();
 
     try {
-      if (newPass && newPass.length < 6) {
-        this.showToast('Kata sandi baru minimal 6 karakter.', 'warning');
+      if (newPass && newPass.length < 8) {
+        this.showToast('Kata sandi baru minimal 8 karakter.', 'warning');
         return;
       }
 
@@ -5939,7 +5920,7 @@ const App = {
     if (!this.requireAdmin()) return;
     const pickAll = key => (Array.isArray(Raw[key]) && Raw[key].length ? Raw[key] : State[key]);
     const json = JSON.stringify({
-      version: '2.0-firebase',
+      version: '3.0-appwrite',
       exportedAt: new Date().toISOString(),
       karyawan: pickAll('karyawan'),
       hardware: pickAll('hardware'),
