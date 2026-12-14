@@ -609,7 +609,7 @@ body.role-viewer .btn-icon.delete {
   display: none !important;
 }
 
-body.role-unit-editor .btn-icon.delete {
+body.role-unit-editor .btn-icon.delete:not([data-hardware-action="delete"]):not([data-inventory-action="delete"]) {
   display: none !important;
 }
 
@@ -1458,7 +1458,7 @@ table {
 .table-master-barang .barang-year-column { width: auto; }
 .table-master-barang .barang-status-barang-column { width: auto; }
 .table-master-barang .barang-condition-column { width: auto; }
-.table-master-barang .barang-actions-column { width: 120px; }
+.table-master-barang .barang-actions-column { width: 128px; }
 
 .status-barang-badge {
   display: inline-block;
@@ -1986,13 +1986,46 @@ table {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .barang-actions .btn-icon {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+}
+
+.barang-actions .btn-icon.edit {
+  background: #eef7f0;
+  border-color: #b7dfc2;
+  color: var(--primary);
+}
+
+.barang-actions .btn-icon.edit:hover {
+  background: #dcf0e1;
+  border-color: var(--primary);
+  color: var(--primary-dark);
+}
+
+.barang-actions .btn-icon.delete,
+.inventory-actions-group .btn-icon.delete {
+  background: #fef2f2;
+  border-color: #f5c2c7;
+  color: #c62828;
+}
+
+.barang-actions .btn-icon.delete:hover,
+.inventory-actions-group .btn-icon.delete:hover {
+  background: #fee2e2;
+  border-color: var(--danger);
+  color: #991b1b;
+}
+
+.inventory-actions-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .barang-detail-row > td {
@@ -4517,10 +4550,29 @@ body.navigation-progress::before {
   overflow-wrap: anywhere;
 }
 
+.admin-email-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.btn-edit-admin,
 .btn-remove-admin {
   flex: 0 0 auto;
   padding: 5px 9px;
   font-size: 0.72rem;
+}
+
+.btn-edit-admin {
+  border-color: #b7dfc2;
+  background: #f2faf4;
+  color: var(--primary-dark);
+}
+
+.btn-edit-admin:hover {
+  border-color: var(--primary);
+  background: #e3f4e7;
 }
 
 .btn-remove-admin:disabled {
