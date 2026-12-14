@@ -29,7 +29,7 @@ import {
   orderBy,
   limit,
   serverTimestamp
-} from "./appwrite-bridge.js?v=20261210-appwrite-4";
+} from "./appwrite-bridge.js?v=20261214-appwrite-5";
 
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL, 'dhimasarrasy@gmail.com'];
@@ -536,6 +536,16 @@ const App = {
 
   canDeleteOperationalData(user = State.user) {
     return this.canManageData(user);
+  },
+
+  canDeleteHardwareItem(item = null, user = State.user) {
+    if (this.canManageData(user)) return true;
+    if (!this.isUnitEditor(user)) return false;
+    if (!item) return true;
+    const itemLokasi = this.normalizeLocationName(this.getHardwareLocation(item) || item.lokasi);
+    if (!itemLokasi) return false;
+    const assigned = this.getAssignedKebuns(user).map(u => this.normalizeLocationName(u).toLowerCase());
+    return assigned.includes(itemLokasi.toLowerCase());
   },
 
   getUserRole(user = State.user) {
@@ -1124,23 +1134,32 @@ const App = {
     status.classList.toggle('error', isError);
   },
 
-  populateKebunUserSelect() {
+  populateKebunUserSelect(selectedUnitsOverride = null) {
     const container = document.getElementById('kebun-user-kebun-list');
     if (!container) return;
-    const checkedValues = new Set(
-      Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value)
-    );
-    const locations = this.getSelectableLocations();
-    if (locations.length === 0) {
+    const rawChecked = Array.isArray(selectedUnitsOverride)
+      ? selectedUnitsOverride
+      : Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
+    const normalizedCheckedList = this.normalizeKebunList(rawChecked);
+    const checkedLowerSet = new Set(normalizedCheckedList.map(u => u.toLowerCase()));
+
+    const locations = this.getDynamicMasterKebunLocations();
+    if (locations.length === 0 && normalizedCheckedList.length === 0) {
       container.innerHTML = '<span style="font-size: 0.78rem; color: var(--text-muted);">Belum ada lokasi di Master Kebun.</span>';
       return;
     }
-    const groups = this.groupLocationsByCategory(locations);
+
+    const knownLower = new Set(locations.map(item => item.nama_kebun.toLowerCase()));
+    const extraAssigned = normalizedCheckedList
+      .filter(name => !knownLower.has(name.toLowerCase()))
+      .map(name => ({ nama_kebun: name, kategori: 'Unit Terdaftar Lainnya' }));
+
+    const groups = this.groupLocationsByCategory([...locations, ...extraAssigned]);
     container.innerHTML = groups.map(({ group, items }) => `
       <div class="kebun-checkbox-group-title">${this.escape(group)}</div>
       ${items.map(item => {
         const val = this.escape(item.nama_kebun);
-        const checked = checkedValues.has(item.nama_kebun) ? ' checked' : '';
+        const checked = checkedLowerSet.has(item.nama_kebun.toLowerCase()) ? ' checked' : '';
         return `
           <label class="kebun-checkbox-item">
             <input type="checkbox" name="kebun-user-units" value="${val}"${checked}>
@@ -1149,6 +1168,34 @@ const App = {
         `;
       }).join('')}
     `).join('');
+  },
+
+  async syncKebunCollection() {
+    if (this._syncingKebunCollection) return;
+    this._syncingKebunCollection = true;
+    try {
+      const kebunScopeList = State.assignedKebuns.slice(0, 30);
+      const target = kebunScopeList.length > 0
+        ? query(collection(db, 'kebun'), where('nama_kebun', 'in', kebunScopeList))
+        : collection(db, 'kebun');
+      const snap = await getDocs(target);
+      Raw.kebun = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => String(a.nama_kebun || '').localeCompare(String(b.nama_kebun || ''), 'id', { numeric: true }));
+      this.applyDataScope();
+      this.populateKebunUserSelect();
+    } catch (error) {
+      console.warn('Gagal memuat ulang koleksi kebun terbaru:', error);
+    } finally {
+      this._syncingKebunCollection = false;
+    }
+  },
+
+  renderSettingsView() {
+    this.renderAdminEmailList();
+    this.renderEditEmailList();
+    this.renderKebunUserList();
+    this.syncKebunCollection();
   },
 
   renderKebunUserList() {
@@ -1178,12 +1225,41 @@ const App = {
             </div>
             <div class="kebun-unit-badges">${badgesHtml}</div>
           </div>
-          <button type="button" class="btn btn-outline btn-remove-admin" data-remove-kebun-user="${this.escape(email)}"${isBuiltIn ? ' disabled title="Akun bawaan sistem tidak dapat dihapus dari menu ini"' : ''}>Hapus</button>
+          <div class="admin-email-actions">
+            <button type="button" class="btn btn-outline btn-edit-admin" data-edit-kebun-user="${this.escape(email)}" title="Edit cakupan unit untuk ${this.escape(email)}">Edit</button>
+            <button type="button" class="btn btn-outline btn-remove-admin" data-remove-kebun-user="${this.escape(email)}"${isBuiltIn ? ' disabled title="Akun bawaan sistem tidak dapat dihapus dari menu ini"' : ''}>Hapus</button>
+          </div>
         </li>
       `;
       }).join('');
     }
     this.populateKebunUserSelect();
+  },
+
+  editKebunUser(email) {
+    if (!this.requireIT()) return;
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail || !State.kebunUsers[normalizedEmail]) return;
+    const emailInput = document.getElementById('kebun-user-email');
+    const form = document.getElementById('form-kebun-user');
+    const baseUnits = this.normalizeKebunList(State.kebunUsers[normalizedEmail]);
+    const units = normalizedEmail === 'pks@agrinas.co.id'
+      ? this.normalizeKebunList([...baseUnits, ...this.getDynamicPksUnits()])
+      : baseUnits;
+
+    if (emailInput) {
+      emailInput.value = normalizedEmail;
+    }
+    this.populateKebunUserSelect(units);
+    this.setKebunUserStatus(
+      `Mode edit: ${normalizedEmail} (${units.length} unit dicentang). Tambah atau kurangi centang unit lalu klik Simpan User Kebun.`
+    );
+    if (form) {
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (emailInput) {
+      emailInput.focus({ preventScroll: true });
+    }
   },
 
   async saveKebunUsers(map) {
@@ -1808,6 +1884,7 @@ const App = {
       case 'kendaraan': this.renderKendaraanTable(); break;
       case 'kehadiran': this.renderKehadiranTable(); break;
       case 'audit': this.renderAuditReport(); break;
+      case 'pengaturan': this.renderSettingsView(); break;
     }
   },
 
@@ -2567,22 +2644,37 @@ const App = {
     return this.normalizeLocationName(loc);
   },
 
+  getDynamicMasterKebunLocations() {
+    const liveSource = Raw.kebun.length ? Raw.kebun : State.kebun;
+    const source = liveSource.length ? [...liveSource] : [...DEFAULT_KEBUN];
+    const locations = new Map();
+    source.forEach(item => {
+      const nama_kebun = this.normalizeLocationName(item && item.nama_kebun);
+      if (!nama_kebun) return;
+      const key = nama_kebun.toLowerCase();
+      const kategori = ['CRO', 'KBL', 'HO', 'Aset'].includes(nama_kebun)
+        ? 'Kantor'
+        : String((item && item.kategori) || '').trim();
+      if (!locations.has(key)) {
+        locations.set(key, { ...item, nama_kebun, kategori });
+      }
+    });
+    const orderByName = new Map(
+      DEFAULT_KEBUN.map((item, idx) => [this.normalizeLocationName(item.nama_kebun).toLowerCase(), idx])
+    );
+    return [...locations.values()].sort((a, b) => {
+      const ia = orderByName.has(a.nama_kebun.toLowerCase()) ? orderByName.get(a.nama_kebun.toLowerCase()) : 9999;
+      const ib = orderByName.has(b.nama_kebun.toLowerCase()) ? orderByName.get(b.nama_kebun.toLowerCase()) : 9999;
+      if (ia !== ib) return ia - ib;
+      return a.nama_kebun.localeCompare(b.nama_kebun, 'id', { numeric: true });
+    });
+  },
+
   getSelectableLocations() {
     const liveSource = State.assignedKebun
       ? State.kebun
       : (Raw.kebun.length ? Raw.kebun : State.kebun);
     const source = liveSource.length ? [...liveSource] : [...DEFAULT_KEBUN];
-    if (!State.assignedKebun && liveSource.length > 0) {
-      const seenNames = new Set(liveSource.map(i => this.normalizeLocationName(i.nama_kebun).toLowerCase()).filter(Boolean));
-      const seenCodes = new Set(liveSource.map(i => String(i.kode_kebun || '').trim().toLowerCase()).filter(Boolean));
-      DEFAULT_KEBUN.forEach(defItem => {
-        const nk = this.normalizeLocationName(defItem.nama_kebun).toLowerCase();
-        const ck = String(defItem.kode_kebun || '').trim().toLowerCase();
-        if (!seenNames.has(nk) && !seenCodes.has(ck)) {
-          source.push(defItem);
-        }
-      });
-    }
     const locations = new Map();
     source.forEach(item => {
       const nama_kebun = this.normalizeLocationName(item.nama_kebun);
@@ -2623,16 +2715,25 @@ const App = {
 
   getLocationCategoryGroup(item) {
     const nama = this.normalizeLocationName(item && item.nama_kebun);
-    const kat = String((item && item.kategori) || '').trim().toLowerCase();
-    if (['KBL', 'HO', 'CRO'].includes(nama) || kat === 'kantor') return 'Kantor';
+    const rawKat = String((item && item.kategori) || '').trim();
+    const kat = rawKat.toLowerCase();
+    if (['KBL', 'HO', 'CRO', 'Aset'].includes(nama) || kat === 'kantor') return 'Kantor';
     if (kat === 'kebun') return 'Kebun';
     if (kat === 'pks') return 'PKS';
     if (kat === 'fasilitas') return 'Fasilitas';
-    return 'Lokasi lainnya';
+    return rawKat || 'Lokasi lainnya';
   },
 
   groupLocationsByCategory(locations) {
-    const groupOrder = ['Kantor', 'Kebun', 'PKS', 'Fasilitas', 'Lokasi lainnya'];
+    const baseOrder = ['Kantor', 'Kebun', 'PKS', 'Fasilitas'];
+    const dynamicGroups = [];
+    locations.forEach(item => {
+      const g = this.getLocationCategoryGroup(item);
+      if (!baseOrder.includes(g) && !dynamicGroups.includes(g)) {
+        dynamicGroups.push(g);
+      }
+    });
+    const groupOrder = [...baseOrder, ...dynamicGroups];
     return groupOrder.map(group => ({
       group,
       items: locations.filter(item => this.getLocationCategoryGroup(item) === group)
@@ -2877,6 +2978,7 @@ const App = {
       } else {
         await addDoc(collection(db, 'kebun'), payload);
       }
+      await this.syncKebunCollection();
       await this.logActivity(id ? 'Edit' : 'Tambah', 'kebun', `${payload.kode_kebun} - ${payload.nama_kebun}`);
       this.closeModal('modal-kebun');
       if (cascadeSummary) {
@@ -2923,6 +3025,7 @@ const App = {
     if (!confirm(`Yakin ingin menghapus kebun / lokasi "${item.nama_kebun}"?${warning}`)) return;
     try {
       await deleteDoc(doc(db, 'kebun', id));
+      await this.syncKebunCollection();
       await this.logActivity('Hapus', 'kebun', `${item.kode_kebun || '-'} - ${item.nama_kebun}`);
       this.showToast('Data kebun berhasil dihapus.');
     } catch (err) {
@@ -3244,6 +3347,15 @@ const App = {
       const detailsId = `barang-details-${id}`;
       const year = item.tahun || item.tahun_perolehan || '-';
       const lokasiDisplay = this.normalizeLocationName(item.lokasi) || '-';
+      const namaBarang = [this.getHardwareCategory(item), String(item.merek || '').trim()].filter(Boolean).join(' ') || 'Barang';
+      const tooltipTarget = `${item.kode || '-'} (${namaBarang})`;
+      const canDeleteThis = this.canDeleteHardwareItem(item);
+      const deleteBtnHtml = canDeleteThis
+        ? `
+              <button type="button" class="btn-icon delete" title="Hapus Barang: ${this.escape(tooltipTarget)}" aria-label="Hapus barang ${this.escape(tooltipTarget)}" data-hardware-action="delete" data-id="${id}">
+                ${this.actionIcon('delete')}
+              </button>`
+        : '';
       return `
         <tr class="barang-summary-row${expanded ? ' is-expanded' : ''}">
           <td class="barang-expand-cell">
@@ -3263,13 +3375,10 @@ const App = {
           <td>${this.getStatusBadge(item.status)}</td>
           <td class="barang-actions-cell">
             <div class="barang-actions">
-              <button type="button" class="btn-icon edit" title="Edit Barang" aria-label="Edit ${this.escape(item.kode)}" data-hardware-action="edit" data-id="${id}">
+              <button type="button" class="btn-icon edit" title="Edit Barang: ${this.escape(tooltipTarget)}" aria-label="Edit barang ${this.escape(tooltipTarget)}" data-hardware-action="edit" data-id="${id}">
                 ${this.actionIcon('edit')}
-              </button>
-              <button type="button" class="btn-icon delete" title="Hapus Barang" aria-label="Hapus ${this.escape(item.kode)}" data-hardware-action="delete" data-id="${id}">
-                ${this.actionIcon('delete')}
-              </button>
-              <button type="button" class="btn-icon qr" title="Lihat / Cetak QR" aria-label="Lihat atau cetak QR ${this.escape(item.kode)}" data-hardware-action="qr" data-id="${id}">
+              </button>${deleteBtnHtml}
+              <button type="button" class="btn-icon qr" title="Lihat / Cetak QR: ${this.escape(item.kode || '-')}" aria-label="Lihat atau cetak QR ${this.escape(item.kode)}" data-hardware-action="qr" data-id="${id}">
                 ${this.actionIcon('qr')}
               </button>
             </div>
@@ -3409,19 +3518,40 @@ const App = {
     if (item) this.openHardwareModal(item);
   },
 
-  async deleteHardware(id, kode) {
-    if (!this.requireOperationalDelete()) return;
-    if (!State.hardware.some(item => item.id === id)) {
-      this.showToast('Perangkat hardware tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
+  async deleteHardware(id, fallbackKode = '') {
+    if (!this.canManageData() && !this.isUnitEditor()) {
+      alert('Aksi hapus barang hanya tersedia untuk akun IT, Pengelola, atau Editor Unit.');
       return;
     }
-    if (confirm(`Yakin ingin menghapus perangkat hardware [${kode}]?`)) {
+    const item = State.hardware.find(h => h.id === id) || Raw.hardware.find(h => h.id === id);
+    if (!item) {
+      this.showToast('Data barang tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
+      return;
+    }
+    const itemLokasi = this.normalizeLocationName(this.getHardwareLocation(item) || item.lokasi);
+    if (this.isUnitEditor()) {
+      if (!itemLokasi || !this.validateUnitEditorLocation(itemLokasi)) {
+        return;
+      }
+    }
+    const kodeAset = String(item.kode || fallbackKode || '-').trim() || '-';
+    const namaBarang = [this.getHardwareCategory(item), String(item.merek || '').trim()].filter(Boolean).join(' ') || 'Tanpa Nama';
+    const confirmMsg = `Yakin ingin menghapus data barang berikut?\n\nKode Aset: ${kodeAset}\nNama Barang: ${namaBarang}${itemLokasi ? `\nLokasi: ${itemLokasi}` : ''}`;
+    if (confirm(confirmMsg)) {
       try {
         await deleteDoc(doc(db, 'hardware', id));
-        await this.logActivity('Hapus', 'hardware', kode);
-        this.showToast(`Perangkat hardware ${kode} berhasil dihapus.`);
+        Raw.hardware = Raw.hardware.filter(h => h.id !== id);
+        this.expandedHardwareIds.delete(id);
+        this.applyDataScope();
+        this.renderCurrentView();
+        await this.logActivity(
+          'Hapus',
+          'hardware',
+          `${kodeAset} - ${namaBarang}${itemLokasi ? ` (${itemLokasi})` : ''}`
+        );
+        this.showToast(`Barang ${kodeAset} (${namaBarang}) berhasil dihapus.`);
       } catch (err) {
-        this.showToast('Gagal menghapus perangkat hardware: ' + getUserFacingError(err), 'error');
+        this.showToast('Gagal menghapus barang: ' + getUserFacingError(err), 'error');
       }
     }
   },
@@ -3616,6 +3746,15 @@ const App = {
         ? `<strong>${this.escape(item.pemegang || 'Kantor')}</strong><span class="badge-office-tag">Kantor</span>`
         : `<strong>${this.escape(item.pemegang || '-')}</strong>`;
       const jabatanText = isKantor ? 'Fasilitas Bersama' : (employee && employee.jabatan || '-');
+      const namaBarang = [this.getHardwareCategory(item), String(item.merek || '').trim()].filter(Boolean).join(' ') || 'Barang';
+      const tooltipTarget = `${item.kode || '-'} (${namaBarang})`;
+      const invDeleteBtnHtml = this.canDeleteHardwareItem(item)
+        ? `<button type="button" class="btn-icon delete" title="Hapus Barang: ${this.escape(tooltipTarget)}"
+              aria-label="Hapus barang ${this.escape(tooltipTarget)}"
+              data-inventory-action="delete" data-id="${this.escape(item.id)}">
+              ${this.actionIcon('delete')}
+            </button>`
+        : '';
       return `
         <tr>
           <td><span class="asset-tag">${this.escape(item.kode || '-')}</span></td>
@@ -3625,12 +3764,15 @@ const App = {
           <td class="inventory-item-name">${this.escape(this.getHardwareCategory(item))} ${this.escape(item.merek || '')}${item.status_barang ? ` ${this.getStatusBarangBadge(item.status_barang)}` : ''}</td>
           <td>${this.getInventoryConditionBadge(item.status)}</td>
           <td class="inventory-actions-cell">
-            <button type="button" class="inventory-view-button" title="Lihat detail aset"
-              aria-label="Lihat detail ${this.escape(item.kode)}"
-              data-inventory-action="view" data-id="${this.escape(item.id)}">
-              ${this.actionIcon('eye')}
-              <span>View</span>
-            </button>
+            <div class="inventory-actions-group">
+              <button type="button" class="inventory-view-button" title="Lihat detail aset ${this.escape(item.kode || '-')}"
+                aria-label="Lihat detail ${this.escape(item.kode)}"
+                data-inventory-action="view" data-id="${this.escape(item.id)}">
+                ${this.actionIcon('eye')}
+                <span>View</span>
+              </button>
+              ${invDeleteBtnHtml}
+            </div>
           </td>
         </tr>
       `;
@@ -3699,22 +3841,36 @@ const App = {
               </tr>
             </thead>
             <tbody>
-              ${assets.map(asset => `
+              ${assets.map(asset => {
+                const assetName = [this.getHardwareCategory(asset), String(asset.merek || '').trim()].filter(Boolean).join(' ') || 'Barang';
+                const assetTooltip = `${asset.kode || '-'} (${assetName})`;
+                const personDeleteBtnHtml = this.canDeleteHardwareItem(asset)
+                  ? `<button type="button" class="btn-icon delete" title="Hapus Barang: ${this.escape(assetTooltip)}"
+                        aria-label="Hapus barang ${this.escape(assetTooltip)}"
+                        data-inventory-action="delete" data-id="${this.escape(asset.id)}">
+                        ${this.actionIcon('delete')}
+                      </button>`
+                  : '';
+                return `
                 <tr>
                   <td><span class="asset-tag">${this.escape(asset.kode || '-')}</span></td>
                   <td><strong>${this.escape(this.getHardwareCategory(asset))}</strong> ${this.escape(asset.merek || '')}${asset.status_barang ? ` ${this.getStatusBarangBadge(asset.status_barang)}` : ''}</td>
                   <td>${this.escape(asset.tahun || asset.tahun_perolehan || '-')}</td>
                   <td>${this.getInventoryConditionBadge(asset.status)}</td>
                   <td style="text-align: center;">
-                    <button type="button" class="inventory-view-button" title="Lihat detail aset"
-                      aria-label="Lihat detail ${this.escape(asset.kode)}"
-                      data-inventory-action="view" data-id="${this.escape(asset.id)}">
-                      ${this.actionIcon('eye')}
-                      <span>View</span>
-                    </button>
+                    <div class="inventory-actions-group">
+                      <button type="button" class="inventory-view-button" title="Lihat detail aset ${this.escape(asset.kode || '-')}"
+                        aria-label="Lihat detail ${this.escape(asset.kode)}"
+                        data-inventory-action="view" data-id="${this.escape(asset.id)}">
+                        ${this.actionIcon('eye')}
+                        <span>View</span>
+                      </button>
+                      ${personDeleteBtnHtml}
+                    </div>
                   </td>
                 </tr>
-              `).join('')}
+              `;
+              }).join('')}
             </tbody>
           </table>
         `;
@@ -6685,6 +6841,11 @@ const App = {
     });
     document.getElementById('form-kebun-user').addEventListener('submit', (e) => this.addKebunUser(e));
     document.getElementById('kebun-user-list').addEventListener('click', (e) => {
+      const editButton = e.target.closest('[data-edit-kebun-user]');
+      if (editButton) {
+        this.editKebunUser(editButton.dataset.editKebunUser);
+        return;
+      }
       const removeButton = e.target.closest('[data-remove-kebun-user]');
       if (removeButton) this.removeKebunUser(removeButton.dataset.removeKebunUser);
     });
@@ -7050,6 +7211,11 @@ const App = {
     });
 
     document.getElementById('table-inventaris-people-body').addEventListener('click', (e) => {
+      const deleteBtn = e.target.closest('[data-inventory-action="delete"]');
+      if (deleteBtn) {
+        this.deleteHardware(deleteBtn.dataset.id);
+        return;
+      }
       const viewBtn = e.target.closest('[data-inventory-action="view"]');
       if (viewBtn) {
         this.openInventoryDetail(viewBtn.dataset.id);
@@ -7085,6 +7251,11 @@ const App = {
     });
 
     document.getElementById('table-inventaris-body').addEventListener('click', (e) => {
+      const deleteBtn = e.target.closest('[data-inventory-action="delete"]');
+      if (deleteBtn) {
+        this.deleteHardware(deleteBtn.dataset.id);
+        return;
+      }
       const button = e.target.closest('[data-inventory-action="view"]');
       if (button) this.openInventoryDetail(button.dataset.id);
     });
