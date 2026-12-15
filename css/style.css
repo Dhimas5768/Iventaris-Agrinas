@@ -4712,7 +4712,23 @@ body.navigation-progress::before {
 }
 
 @media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  html,
   body {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
     background: var(--bg-card) !important;
     color: var(--overlay-print) !important;
     font-size: 11pt !important;
@@ -4728,16 +4744,22 @@ body.navigation-progress::before {
   .search-box,
   .user-info,
   .modal-overlay,
-  .login-overlay {
+  .login-overlay,
+  .toast-region,
+  .mobile-nav-backdrop {
     display: none !important;
   }
 
-  .main-content {
-    margin-left: 0 !important;
-    padding: 0 !important;
-  }
-
+  .main-content,
   .page-body {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+    margin: 0 !important;
     padding: 0 !important;
   }
 
@@ -4749,6 +4771,12 @@ body.navigation-progress::before {
   #view-laporan-it.active,
   #view-rekap-laporan-it.active {
     display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
   }
 
   .print-only {
@@ -5496,6 +5524,37 @@ body.navigation-progress::before {
 
 .report-signature .signature-box {
   width: min(280px, 45%);
+  text-align: center;
+}
+
+.form-group[hidden] {
+  display: none !important;
+}
+
+#view-audit .report-signature--three,
+#view-rekap-laporan-it .report-signature--three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  align-items: start;
+  gap: 24px;
+  width: 100%;
+  max-width: 960px;
+  margin: 36px auto 12px;
+}
+
+#view-audit .report-signature--three .signature-box,
+#view-rekap-laporan-it .report-signature--three .signature-box {
+  width: 100%;
+  max-width: 260px;
+  text-align: center;
+}
+
+@media screen and (max-width: 640px) {
+  #view-rekap-laporan-it .report-signature--three {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
 }
 
 .qr-modal-container {
@@ -6090,14 +6149,82 @@ body.navigation-progress::before {
   }
 }
 
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
 @media print {
-  @page audit-report {
-    size: landscape;
-    margin: 10mm;
+  .sidebar,
+  .sidebar *,
+  .topbar,
+  .topbar *,
+  .top-bar,
+  .top-bar *,
+  .top-header,
+  .top-header *,
+  .section-actions,
+  .btn,
+  .filter-tabs,
+  .laporan-it-filter-bar,
+  .rekap-laporan-filter-bar,
+  .audit-report-tabs,
+  .search-box,
+  .search-box-wrapper,
+  .user-info,
+  .user-menu-wrapper,
+  .modal-overlay,
+  .login-overlay,
+  .toast-region,
+  .mobile-nav-backdrop,
+  .no-print {
+    display: none !important;
   }
 
-  #view-audit {
-    page: audit-report;
+  .main-content,
+  .app-main,
+  .content-wrapper,
+  .page-body {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    padding: 0 !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  #view-laporan-it,
+  #view-rekap-laporan-it,
+  #view-audit,
+  #view-audit .audit-report-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  #view-laporan-it .formal-report-header,
+  #view-rekap-laporan-it .formal-report-header,
+  #view-audit .formal-report-header,
+  #view-laporan-it .laporan-it-table-wrapper,
+  #view-laporan-it .laporan-it-table,
+  #view-rekap-laporan-it .rekap-laporan-table-wrapper,
+  #view-rekap-laporan-it .rekap-laporan-table,
+  #view-audit .audit-assets-table-wrapper,
+  #view-audit .audit-employee-table-wrapper,
+  #view-audit .audit-assets-table,
+  #view-audit .audit-employee-table,
+  #view-laporan-it .report-signature,
+  #view-rekap-laporan-it .report-signature,
+  #view-audit .report-signature {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   #view-audit > .audit-view-header {
@@ -6197,23 +6324,34 @@ body.navigation-progress::before {
     overflow-wrap: anywhere !important;
   }
 
-  #view-audit .report-signature,
-  #view-laporan-it .report-signature,
-  #view-rekap-laporan-it .report-signature {
-    display: flex !important;
+  #view-audit .report-signature--three,
+  #view-laporan-it .report-signature--three,
+  #view-rekap-laporan-it .report-signature--three {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    justify-items: center !important;
+    align-items: start !important;
+    gap: 10mm !important;
+    width: 100% !important;
+    max-width: 100% !important;
     margin: 10mm auto 0 !important;
-    page-break-inside: avoid;
-    break-inside: avoid;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  #view-audit .report-signature--three .signature-box,
+  #view-laporan-it .report-signature--three .signature-box,
+  #view-rekap-laporan-it .report-signature--three .signature-box {
+    width: 100% !important;
+    max-width: 78mm !important;
+    text-align: center !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
   #view-laporan-it .formal-report-header,
   #view-rekap-laporan-it .formal-report-header {
     display: block !important;
-  }
-
-  #view-laporan-it,
-  #view-rekap-laporan-it {
-    page: audit-report;
   }
 
   #view-laporan-it .no-print,
@@ -6446,8 +6584,13 @@ body.navigation-progress::before {
     transition-duration: 0.01ms !important;
   }
 
-  .report-signature {
-    display: flex !important;
+  #view-audit .report-signature--three {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  #view-rekap-laporan-it .report-signature--three {
+    display: grid !important;
   }
 }
 

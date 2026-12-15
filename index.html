@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://invitcro6.my.id/img/logo-agrinas.png">
   <link rel="icon" type="image/png" href="img/logo-agrinas.png">
   <link rel="apple-touch-icon" href="img/logo-agrinas.png">
-  <link rel="stylesheet" href="css/style.css?v=20261215-appwrite-13">
+  <link rel="stylesheet" href="css/style.css?v=20261215-appwrite-19">
 </head>
 <body>
 
@@ -904,7 +904,7 @@
                 <tr>
                   <th class="laporan-col-no">No</th>
                   <th class="laporan-col-date">Tanggal</th>
-                  <th class="laporan-col-lokasi">Lokasi &amp; IT Support</th>
+                  <th class="laporan-col-lokasi">Lokasi / Unit</th>
                   <th class="laporan-col-jenis">Jenis</th>
                   <th class="laporan-col-objek">Perangkat / Objek &amp; Pemohon</th>
                   <th class="laporan-col-keluhan">Keluhan / Deskripsi Pekerjaan</th>
@@ -921,7 +921,7 @@
           </div>
         </div>
 
-        <div class="print-signature report-signature">
+        <div class="print-signature report-signature report-signature--three">
           <div class="signature-box">
             <p>Dibuat oleh,</p>
             <p><strong id="laporan-sign-admin-role">IT Support</strong></p>
@@ -929,10 +929,16 @@
             <p class="signature-name" id="laporan-sign-admin-name">-</p>
           </div>
           <div class="signature-box">
-            <p>Diketahui oleh,</p>
-            <p><strong id="laporan-sign-manager-role">Manajer IT / Pimpinan</strong></p>
+            <p>Diperiksa oleh,</p>
+            <p><strong id="laporan-sign-checker-role">Senior Staff IT Infrastruktur</strong></p>
             <div class="signature-space"></div>
-            <p class="signature-name" id="laporan-sign-manager-name">-</p>
+            <p class="signature-name" id="laporan-sign-checker-name">-</p>
+          </div>
+          <div class="signature-box">
+            <p>Diketahui oleh,</p>
+            <p><strong id="laporan-sign-manager-role">Ka. Bag SDM</strong></p>
+            <div class="signature-space"></div>
+            <p class="signature-name" id="laporan-sign-manager-name">Vanliston L.G</p>
           </div>
         </div>
       </div>
@@ -1073,18 +1079,24 @@
           <button type="button" class="btn btn-outline btn-sm" id="btn-edit-audit-signatures" data-admin-only>Ubah Penandatangan</button>
         </div>
 
-        <div class="print-signature report-signature">
+        <div class="print-signature report-signature report-signature--three">
           <div class="signature-box">
             <p>Dibuat oleh,</p>
-            <p><strong id="sign-admin-role">Admin IT</strong></p>
+            <p><strong id="sign-admin-role">IT Support</strong></p>
             <div class="signature-space"></div>
             <p class="signature-name" id="sign-admin-name">-</p>
           </div>
           <div class="signature-box">
-            <p>Diketahui oleh,</p>
-            <p><strong id="sign-manager-role">Manajer IT / Pimpinan</strong></p>
+            <p>Diperiksa oleh,</p>
+            <p><strong id="sign-checker-role">Senior Staff IT Infrastruktur</strong></p>
             <div class="signature-space"></div>
-            <p class="signature-name" id="sign-manager-name">-</p>
+            <p class="signature-name" id="sign-checker-name">Zaenal</p>
+          </div>
+          <div class="signature-box">
+            <p>Diketahui oleh,</p>
+            <p><strong id="sign-manager-role">Ka. Bag SDM</strong></p>
+            <div class="signature-space"></div>
+            <p class="signature-name" id="sign-manager-name">Vanliston L.G</p>
           </div>
         </div>
       </div>
@@ -1207,7 +1219,7 @@
                 <tr>
                   <th class="laporan-col-no">No</th>
                   <th class="laporan-col-date">Tanggal</th>
-                  <th class="laporan-col-lokasi">Lokasi &amp; IT Support</th>
+                  <th class="laporan-col-lokasi">Lokasi / Unit</th>
                   <th class="laporan-col-jenis">Jenis</th>
                   <th class="laporan-col-objek">Perangkat / Objek &amp; Pemohon</th>
                   <th class="laporan-col-keluhan">Keluhan / Deskripsi Pekerjaan</th>
@@ -1227,7 +1239,7 @@
           <button type="button" class="btn btn-outline btn-sm" id="btn-edit-rekap-laporan-signatures" data-admin-only>Ubah Penandatangan</button>
         </div>
 
-        <div class="print-signature report-signature">
+        <div class="print-signature report-signature report-signature--three">
           <div class="signature-box">
             <p>Dibuat oleh,</p>
             <p><strong id="rekap-sign-admin-role">IT Support</strong></p>
@@ -1235,10 +1247,16 @@
             <p class="signature-name" id="rekap-sign-admin-name">-</p>
           </div>
           <div class="signature-box">
-            <p>Diketahui oleh,</p>
-            <p><strong id="rekap-sign-manager-role">Manajer IT / Pimpinan</strong></p>
+            <p>Diperiksa oleh,</p>
+            <p><strong id="rekap-sign-checker-role">Senior Staff IT Infrastruktur</strong></p>
             <div class="signature-space"></div>
-            <p class="signature-name" id="rekap-sign-manager-name">-</p>
+            <p class="signature-name" id="rekap-sign-checker-name">-</p>
+          </div>
+          <div class="signature-box">
+            <p>Diketahui oleh,</p>
+            <p><strong id="rekap-sign-manager-role">Ka. Bag SDM</strong></p>
+            <div class="signature-space"></div>
+            <p class="signature-name" id="rekap-sign-manager-name">Vanliston L.G</p>
           </div>
         </div>
       </div>
@@ -2204,6 +2222,14 @@
               <label for="modal-sign-admin-name">Nama — Dibuat oleh</label>
               <input type="text" id="modal-sign-admin-name" placeholder="Kosongkan untuk memakai nama akun login">
             </div>
+            <div class="form-group col-span-2" id="modal-sign-checker-role-group">
+              <label for="modal-sign-checker-role">Jabatan — Diperiksa oleh</label>
+              <input type="text" id="modal-sign-checker-role" placeholder="Default: Senior Staff IT Infrastruktur">
+            </div>
+            <div class="form-group col-span-2" id="modal-sign-checker-name-group">
+              <label for="modal-sign-checker-name">Nama — Diperiksa oleh</label>
+              <input type="text" id="modal-sign-checker-name" placeholder="Default: Zaenal">
+            </div>
             <div class="form-group col-span-2">
               <label for="modal-sign-manager-role">Jabatan — Diketahui oleh</label>
               <input type="text" id="modal-sign-manager-role" placeholder="Contoh: Manajer IT / Pimpinan">
@@ -2265,6 +2291,6 @@
   <script src="https://cdn.jsdelivr.net/npm/appwrite@16.1.0"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261215-appwrite-13"></script>
+  <script type="module" src="app.js?v=20261215-appwrite-19"></script>
 </body>
 </html>

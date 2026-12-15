@@ -30,7 +30,7 @@ import {
   limit,
   serverTimestamp,
   isTableConfigured
-} from "./appwrite-bridge.js?v=20261215-appwrite-13";
+} from "./appwrite-bridge.js?v=20261215-appwrite-16";
 
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL, 'dhimasarrasy@gmail.com'];
@@ -129,12 +129,16 @@ const KEBUN_USER_HOME_VIEW = 'inventaris';
 const ACCESS_DENIED_MESSAGE = 'Akses ditolak. Akun Anda belum terdaftar dalam daftar peran resmi portal inventaris Agrinas.';
 const DEFAULT_IT_SUPPORT_PHONE = '6282138098917';
 const AUDIT_SIGNATURE_ADMIN_KEY = 'agrinas.auditSignature.admin';
+const AUDIT_SIGNATURE_CHECKER_KEY = 'agrinas.auditSignature.checker';
 const AUDIT_SIGNATURE_MANAGER_KEY = 'agrinas.auditSignature.manager';
 const AUDIT_SIGNATURE_ADMIN_ROLE_KEY = 'agrinas.auditSignature.adminRole';
+const AUDIT_SIGNATURE_CHECKER_ROLE_KEY = 'agrinas.auditSignature.checkerRole';
 const AUDIT_SIGNATURE_MANAGER_ROLE_KEY = 'agrinas.auditSignature.managerRole';
 const LAPORAN_IT_SIGNATURE_ADMIN_KEY = 'agrinas.laporanItSignature.admin';
+const LAPORAN_IT_SIGNATURE_CHECKER_KEY = 'agrinas.laporanItSignature.checker';
 const LAPORAN_IT_SIGNATURE_MANAGER_KEY = 'agrinas.laporanItSignature.manager';
 const LAPORAN_IT_SIGNATURE_ADMIN_ROLE_KEY = 'agrinas.laporanItSignature.adminRole';
+const LAPORAN_IT_SIGNATURE_CHECKER_ROLE_KEY = 'agrinas.laporanItSignature.checkerRole';
 const LAPORAN_IT_SIGNATURE_MANAGER_ROLE_KEY = 'agrinas.laporanItSignature.managerRole';
 
 function getUserFacingError(error) {
@@ -302,12 +306,27 @@ const App = {
   publicQrData: null,
   pendingAvatarData: '',
   pendingExcelImport: null,
+  isPrinting: false,
+  deferredPrintCallbacks: [],
 
   init() {
     this.resetLaporanItPeriodToCurrentMonth();
     this.resetRekapLaporanItPeriodToCurrentMonth();
     this.updateHeaderDate();
     this.loadAuditSignatureSettings();
+    window.addEventListener('beforeprint', () => {
+      this.isPrinting = true;
+    });
+    window.addEventListener('afterprint', () => {
+      this.isPrinting = false;
+      document.body.classList.remove('printing-qr');
+      if (this.deferredPrintCallbacks.length > 0) {
+        const queued = this.deferredPrintCallbacks.splice(0);
+        queued.forEach(fn => {
+          try { fn(); } catch (err) { console.error('Gagal menjalankan sinkronisasi pasca-cetak:', err); }
+        });
+      }
+    });
     if (!this.dateRefreshTimer) {
       this.dateRefreshTimer = setInterval(() => this.updateHeaderDate(), 60000);
     }
@@ -1557,7 +1576,14 @@ const App = {
     const listenSnapshot = (target, onNext, onError) => onSnapshot(
       target,
       async snapshot => {
-        if (isCurrentSession()) await onNext(snapshot);
+        if (!isCurrentSession()) return;
+        if (this.isPrinting) {
+          this.deferredPrintCallbacks.push(() => {
+            if (isCurrentSession()) onNext(snapshot);
+          });
+          return;
+        }
+        await onNext(snapshot);
       },
       async error => {
         if (isCurrentSession() && onError) await onError(error);
@@ -4284,6 +4310,31 @@ const App = {
     this.navigateTo('laporan-it');
   },
 
+  formatItSupportDisplayName(rawPetugas = '', fallbackEmail = '') {
+    const cleaned = String(rawPetugas || '')
+      .replace(/\s*\([^()]*@[^()]*\)\s*/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (cleaned && !cleaned.includes('@')) {
+      return cleaned;
+    }
+
+    const emailCandidate = (cleaned.includes('@') ? cleaned : String(fallbackEmail || '')).trim().toLowerCase();
+    if (!emailCandidate) return '';
+
+    const staff = LAPORAN_IT_SUPPORT_STAFF.find(s => s.email.toLowerCase() === emailCandidate);
+    if (staff && staff.fullName) return staff.fullName;
+
+    const mapped = USER_PROFILE_BY_EMAIL[emailCandidate];
+    if (mapped && mapped.name) return mapped.name;
+
+    const localPart = emailCandidate.split('@')[0].replace(/[._-]+/g, ' ').trim();
+    return localPart
+      ? localPart.replace(/\b\w/g, ch => ch.toUpperCase())
+      : 'IT Support';
+  },
+
   getCurrentTechnicianLabel(user = State.user) {
     if (!user) return '';
     const email = String(user.email || '').trim().toLowerCase();
@@ -4292,10 +4343,7 @@ const App = {
     const name = (user.displayName && user.displayName.trim()) ||
       (mapped && mapped.name) ||
       headerName;
-    if (name && email && name.toLowerCase() !== email) {
-      return `${name} (${email})`;
-    }
-    return name || email || 'IT Support';
+    return this.formatItSupportDisplayName(name, email) || 'IT Support';
   },
 
   populateLaporanItLokasiDropdown(selectedLokasi = '') {
@@ -4616,7 +4664,7 @@ const App = {
     tbody.innerHTML = filtered.map((item, index) => {
       const id = this.escape(item.id);
       const lokasiDisplay = this.normalizeLocationName(item.lokasi) || '-';
-      const petugasDisplay = item.petugas || item.petugas_email || '-';
+      const petugasDisplay = this.formatItSupportDisplayName(item.petugas, item.petugas_email) || '-';
       const pemohonHtml = item.sumber_request
         ? `<div class="laporan-cell-sub">Pemohon: ${this.escape(item.sumber_request)}</div>`
         : '';
@@ -4687,8 +4735,8 @@ const App = {
     document.getElementById('laporan-it-tanggal').value = laporan
       ? (laporan.tanggal || this.getTodayDate())
       : this.getTodayDate();
-    document.getElementById('laporan-it-petugas').value = laporan && laporan.petugas
-      ? laporan.petugas
+    document.getElementById('laporan-it-petugas').value = laporan && (laporan.petugas || laporan.petugas_email)
+      ? (this.formatItSupportDisplayName(laporan.petugas, laporan.petugas_email) || this.getCurrentTechnicianLabel())
       : this.getCurrentTechnicianLabel();
     document.getElementById('laporan-it-jenis').value = laporan ? (laporan.jenis_pekerjaan || '') : '';
     document.getElementById('laporan-it-objek').value = laporan ? (laporan.objek_pekerjaan || '') : '';
@@ -4719,7 +4767,8 @@ const App = {
     }
 
     const tanggal = document.getElementById('laporan-it-tanggal').value.trim();
-    const petugas = document.getElementById('laporan-it-petugas').value.trim() || this.getCurrentTechnicianLabel();
+    const petugasInput = document.getElementById('laporan-it-petugas').value.trim();
+    const petugas = this.formatItSupportDisplayName(petugasInput) || this.getCurrentTechnicianLabel();
     const lokasi = this.normalizeLocationName(document.getElementById('laporan-it-lokasi').value);
     const jenis_pekerjaan = document.getElementById('laporan-it-jenis').value.trim();
     const objek_pekerjaan = document.getElementById('laporan-it-objek').value.trim();
@@ -4863,7 +4912,7 @@ const App = {
       No: idx + 1,
       'Tanggal Pekerjaan': item.tanggal || '',
       'Lokasi / Unit': this.normalizeLocationName(item.lokasi) || '',
-      'IT Support': item.petugas || item.petugas_email || '',
+      'IT Support': this.formatItSupportDisplayName(item.petugas, item.petugas_email) || '-',
       'Jenis Pekerjaan': item.jenis_pekerjaan || '',
       'Nama Perangkat / Objek Pekerjaan': item.objek_pekerjaan || '',
       'Sumber Request / Pemohon': item.sumber_request || '-',
@@ -4905,13 +4954,24 @@ const App = {
     );
   },
 
+  triggerDocumentPrint() {
+    document.body.classList.remove('navigation-progress');
+    document.querySelectorAll('.view-section.page-enter').forEach(el => el.classList.remove('page-enter'));
+    this.isPrinting = true;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.print();
+      });
+    });
+  },
+
   printLaporanItReport() {
     if (this.currentView !== 'laporan-it') {
       this.navigateTo('laporan-it');
     } else {
       this.renderLaporanItTable();
     }
-    setTimeout(() => window.print(), 200);
+    this.triggerDocumentPrint();
   },
 
   // --- REKAP LAPORAN KERJA (PRATINJAU DOKUMEN FORMAL & CETAK PDF) ---
@@ -5202,7 +5262,7 @@ const App = {
 
     tbody.innerHTML = filtered.map((item, index) => {
       const lokasiDisplay = this.normalizeLocationName(item.lokasi) || '-';
-      const petugasDisplay = item.petugas || item.petugas_email || '-';
+      const petugasDisplay = this.formatItSupportDisplayName(item.petugas, item.petugas_email) || '-';
       const pemohonHtml = item.sumber_request
         ? `<div class="laporan-cell-sub">Pemohon: ${this.escape(item.sumber_request)}</div>`
         : '';
@@ -5250,7 +5310,7 @@ const App = {
     } else {
       this.renderRekapLaporanItReport();
     }
-    setTimeout(() => window.print(), 200);
+    this.triggerDocumentPrint();
   },
 
   // --- LAPORAN INVENTARIS & REKAPITULASI ---
@@ -5573,7 +5633,7 @@ const App = {
     } else {
       this.renderAuditReport();
     }
-    setTimeout(() => window.print(), 200);
+    this.triggerDocumentPrint();
   },
 
   // --- EKSPOR CSV ---
@@ -7076,21 +7136,24 @@ const App = {
   // --- HELPERS ---
   getAuditSignatureValues() {
     const headerNameEl = document.getElementById('header-user-name');
-    const headerRoleEl = document.getElementById('header-user-role');
     const defaultAdminName = headerNameEl && headerNameEl.textContent.trim()
       ? headerNameEl.textContent.trim()
       : '-';
-    const defaultAdminRole = headerRoleEl && headerRoleEl.textContent.trim()
-      ? headerRoleEl.textContent.trim()
-      : 'Admin IT';
+    const defaultAdminRole = 'IT Support';
+    const defaultCheckerRole = 'Senior Staff IT Infrastruktur';
+    const defaultCheckerName = 'Zaenal';
     let savedAdminName = '';
+    let savedCheckerName = '';
     let savedManagerName = '';
     let savedAdminRole = '';
+    let savedCheckerRole = '';
     let savedManagerRole = '';
     try {
       savedAdminName = (localStorage.getItem(AUDIT_SIGNATURE_ADMIN_KEY) || '').trim();
+      savedCheckerName = (localStorage.getItem(AUDIT_SIGNATURE_CHECKER_KEY) || '').trim();
       savedManagerName = (localStorage.getItem(AUDIT_SIGNATURE_MANAGER_KEY) || '').trim();
       savedAdminRole = (localStorage.getItem(AUDIT_SIGNATURE_ADMIN_ROLE_KEY) || '').trim();
+      savedCheckerRole = (localStorage.getItem(AUDIT_SIGNATURE_CHECKER_ROLE_KEY) || '').trim();
       savedManagerRole = (localStorage.getItem(AUDIT_SIGNATURE_MANAGER_ROLE_KEY) || '').trim();
     } catch (error) {
       console.error('Gagal membaca penanda tangan dari localStorage:', error);
@@ -7098,10 +7161,14 @@ const App = {
     return {
       adminRole: savedAdminRole || defaultAdminRole,
       adminName: savedAdminName || defaultAdminName,
-      managerRole: savedManagerRole || 'Manajer IT / Pimpinan',
-      managerName: savedManagerName || '-',
+      checkerRole: savedCheckerRole || defaultCheckerRole,
+      checkerName: savedCheckerName || defaultCheckerName,
+      managerRole: savedManagerRole || 'Ka. Bag SDM',
+      managerName: savedManagerName || 'Vanliston L.G',
       rawAdminRole: savedAdminRole,
       rawAdminName: savedAdminName,
+      rawCheckerRole: savedCheckerRole,
+      rawCheckerName: savedCheckerName,
       rawManagerRole: savedManagerRole,
       rawManagerName: savedManagerName
     };
@@ -7109,21 +7176,29 @@ const App = {
 
   getLaporanItSignatureValues() {
     const headerNameEl = document.getElementById('header-user-name');
-    const headerRoleEl = document.getElementById('header-user-role');
-    const defaultAdminName = headerNameEl && headerNameEl.textContent.trim()
+    const fallbackHeaderName = headerNameEl && headerNameEl.textContent.trim()
       ? headerNameEl.textContent.trim()
       : '-';
-    const defaultAdminRole = this.isUnitEditor()
-      ? 'IT Support'
-      : (headerRoleEl && headerRoleEl.textContent.trim() ? headerRoleEl.textContent.trim() : 'IT Support');
+    const activeCleanName = State.user ? this.getCurrentTechnicianLabel(State.user) : '';
+    const defaultAdminName = activeCleanName || fallbackHeaderName || '-';
+    const defaultAdminRole = 'IT Support';
+    const defaultCheckerRole = 'Senior Staff IT Infrastruktur';
+    const defaultCheckerName = '-';
+    const defaultManagerRole = 'Ka. Bag SDM';
+    const defaultManagerName = 'Vanliston L.G';
+
     let savedAdminName = '';
+    let savedCheckerName = '';
     let savedManagerName = '';
     let savedAdminRole = '';
+    let savedCheckerRole = '';
     let savedManagerRole = '';
     try {
       savedAdminName = (localStorage.getItem(LAPORAN_IT_SIGNATURE_ADMIN_KEY) || '').trim();
+      savedCheckerName = (localStorage.getItem(LAPORAN_IT_SIGNATURE_CHECKER_KEY) || '').trim();
       savedManagerName = (localStorage.getItem(LAPORAN_IT_SIGNATURE_MANAGER_KEY) || '').trim();
       savedAdminRole = (localStorage.getItem(LAPORAN_IT_SIGNATURE_ADMIN_ROLE_KEY) || '').trim();
+      savedCheckerRole = (localStorage.getItem(LAPORAN_IT_SIGNATURE_CHECKER_ROLE_KEY) || '').trim();
       savedManagerRole = (localStorage.getItem(LAPORAN_IT_SIGNATURE_MANAGER_ROLE_KEY) || '').trim();
     } catch (error) {
       console.error('Gagal membaca penandatangan laporan kerja dari localStorage:', error);
@@ -7131,10 +7206,14 @@ const App = {
     return {
       adminRole: savedAdminRole || defaultAdminRole,
       adminName: savedAdminName || defaultAdminName,
-      managerRole: savedManagerRole || 'Manajer IT / Pimpinan',
-      managerName: savedManagerName || '-',
+      checkerRole: savedCheckerRole || defaultCheckerRole,
+      checkerName: savedCheckerName || defaultCheckerName,
+      managerRole: savedManagerRole || defaultManagerRole,
+      managerName: savedManagerName || defaultManagerName,
       rawAdminRole: savedAdminRole,
       rawAdminName: savedAdminName,
+      rawCheckerRole: savedCheckerRole,
+      rawCheckerName: savedCheckerName,
       rawManagerRole: savedManagerRole,
       rawManagerName: savedManagerName
     };
@@ -7209,7 +7288,7 @@ const App = {
     }
   },
 
-  persistAuditSignatures({ adminRole, adminName, managerRole, managerName }) {
+  persistAuditSignatures({ adminRole, adminName, checkerRole, checkerName, managerRole, managerName }) {
     try {
       const setOrRemove = (key, value) => {
         const cleaned = String(value || '').trim();
@@ -7218,6 +7297,8 @@ const App = {
       };
       setOrRemove(AUDIT_SIGNATURE_ADMIN_ROLE_KEY, adminRole);
       setOrRemove(AUDIT_SIGNATURE_ADMIN_KEY, adminName);
+      if (checkerRole !== undefined) setOrRemove(AUDIT_SIGNATURE_CHECKER_ROLE_KEY, checkerRole);
+      if (checkerName !== undefined) setOrRemove(AUDIT_SIGNATURE_CHECKER_KEY, checkerName);
       setOrRemove(AUDIT_SIGNATURE_MANAGER_ROLE_KEY, managerRole);
       setOrRemove(AUDIT_SIGNATURE_MANAGER_KEY, managerName);
       this.loadAuditSignatureSettings();
@@ -7230,7 +7311,7 @@ const App = {
     }
   },
 
-  persistLaporanItSignatures({ adminRole, adminName, managerRole, managerName }) {
+  persistLaporanItSignatures({ adminRole, adminName, checkerRole, checkerName, managerRole, managerName }) {
     try {
       const setOrRemove = (key, value) => {
         const cleaned = String(value || '').trim();
@@ -7239,6 +7320,8 @@ const App = {
       };
       setOrRemove(LAPORAN_IT_SIGNATURE_ADMIN_ROLE_KEY, adminRole);
       setOrRemove(LAPORAN_IT_SIGNATURE_ADMIN_KEY, adminName);
+      setOrRemove(LAPORAN_IT_SIGNATURE_CHECKER_ROLE_KEY, checkerRole);
+      setOrRemove(LAPORAN_IT_SIGNATURE_CHECKER_KEY, checkerName);
       setOrRemove(LAPORAN_IT_SIGNATURE_MANAGER_ROLE_KEY, managerRole);
       setOrRemove(LAPORAN_IT_SIGNATURE_MANAGER_KEY, managerName);
       this.updateReportSignatureNames();
@@ -7279,14 +7362,42 @@ const App = {
         ? 'Ubah Penandatangan Rekap Laporan Kerja'
         : 'Ubah Penandatangan Laporan Inventaris';
     }
+
+    const checkerRoleGroup = document.getElementById('modal-sign-checker-role-group');
+    const checkerNameGroup = document.getElementById('modal-sign-checker-name-group');
+    if (checkerRoleGroup) checkerRoleGroup.hidden = false;
+    if (checkerNameGroup) checkerNameGroup.hidden = false;
+
     const adminRoleEl = document.getElementById('modal-sign-admin-role');
     const adminNameEl = document.getElementById('modal-sign-admin-name');
+    const checkerRoleEl = document.getElementById('modal-sign-checker-role');
+    const checkerNameEl = document.getElementById('modal-sign-checker-name');
     const managerRoleEl = document.getElementById('modal-sign-manager-role');
     const managerNameEl = document.getElementById('modal-sign-manager-name');
-    if (adminRoleEl) adminRoleEl.value = vals.adminRole;
-    if (adminNameEl) adminNameEl.value = vals.adminName === '-' ? '' : vals.adminName;
-    if (managerRoleEl) managerRoleEl.value = vals.managerRole;
-    if (managerNameEl) managerNameEl.value = vals.managerName === '-' ? '' : vals.managerName;
+
+    if (adminRoleEl) {
+      adminRoleEl.placeholder = 'Default: IT Support';
+      adminRoleEl.value = vals.adminRole;
+    }
+    if (adminNameEl) {
+      adminNameEl.value = vals.adminName === '-' ? '' : vals.adminName;
+    }
+    if (checkerRoleEl) {
+      checkerRoleEl.placeholder = 'Default: Senior Staff IT Infrastruktur';
+      checkerRoleEl.value = vals.checkerRole || 'Senior Staff IT Infrastruktur';
+    }
+    if (checkerNameEl) {
+      checkerNameEl.placeholder = 'Default: Zaenal';
+      checkerNameEl.value = vals.checkerName && vals.checkerName !== '-' ? vals.checkerName : '';
+    }
+    if (managerRoleEl) {
+      managerRoleEl.placeholder = 'Default: Ka. Bag SDM';
+      managerRoleEl.value = vals.managerRole;
+    }
+    if (managerNameEl) {
+      managerNameEl.placeholder = 'Default: Vanliston L.G';
+      managerNameEl.value = vals.managerName === '-' ? '' : vals.managerName;
+    }
     this.openModal('modal-audit-signatures');
   },
 
@@ -7299,6 +7410,8 @@ const App = {
     const payload = {
       adminRole: document.getElementById('modal-sign-admin-role')?.value || '',
       adminName: document.getElementById('modal-sign-admin-name')?.value || '',
+      checkerRole: document.getElementById('modal-sign-checker-role')?.value || '',
+      checkerName: document.getElementById('modal-sign-checker-name')?.value || '',
       managerRole: document.getElementById('modal-sign-manager-role')?.value || '',
       managerName: document.getElementById('modal-sign-manager-name')?.value || ''
     };
@@ -7316,12 +7429,16 @@ const App = {
     };
     setById('sign-admin-role', auditVals.adminRole);
     setById('sign-admin-name', auditVals.adminName);
+    setById('sign-checker-role', auditVals.checkerRole);
+    setById('sign-checker-name', auditVals.checkerName);
     setById('sign-manager-role', auditVals.managerRole);
     setById('sign-manager-name', auditVals.managerName);
 
     const laporanVals = this.getLaporanItSignatureValues();
     ['laporan-sign-admin-role', 'rekap-sign-admin-role'].forEach(id => setById(id, laporanVals.adminRole));
     ['laporan-sign-admin-name', 'rekap-sign-admin-name'].forEach(id => setById(id, laporanVals.adminName));
+    ['laporan-sign-checker-role', 'rekap-sign-checker-role'].forEach(id => setById(id, laporanVals.checkerRole));
+    ['laporan-sign-checker-name', 'rekap-sign-checker-name'].forEach(id => setById(id, laporanVals.checkerName));
     ['laporan-sign-manager-role', 'rekap-sign-manager-role'].forEach(id => setById(id, laporanVals.managerRole));
     ['laporan-sign-manager-name', 'rekap-sign-manager-name'].forEach(id => setById(id, laporanVals.managerName));
   },
@@ -7342,6 +7459,7 @@ const App = {
   },
 
   updateHeaderDate() {
+    if (this.isPrinting) return;
     const now = new Date();
     const currentYear = String(now.getFullYear());
     const copyrightYearEl = document.getElementById('sidebar-copyright-year');
