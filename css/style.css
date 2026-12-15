@@ -4746,7 +4746,8 @@ body.navigation-progress::before {
   }
 
   #view-audit.active,
-  #view-laporan-it.active {
+  #view-laporan-it.active,
+  #view-rekap-laporan-it.active {
     display: block !important;
   }
 
@@ -5074,20 +5075,28 @@ body.navigation-progress::before {
 }
 
 #view-laporan-it .laporan-it-table-wrapper,
-#view-laporan-it .laporan-it-table-wrapper > .table-scroll {
+#view-laporan-it .laporan-it-table-wrapper > .table-scroll,
+#view-rekap-laporan-it .rekap-laporan-table-wrapper,
+#view-rekap-laporan-it .rekap-laporan-table-wrapper > .table-scroll {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-#view-laporan-it .laporan-it-table {
+#view-laporan-it .laporan-it-table,
+#view-rekap-laporan-it .rekap-laporan-table {
   width: 100%;
   min-width: 840px;
   table-layout: auto;
   border-collapse: collapse;
 }
 
-#view-laporan-it .laporan-it-table thead th {
+#view-rekap-laporan-it .rekap-laporan-table {
+  min-width: 780px;
+}
+
+#view-laporan-it .laporan-it-table thead th,
+#view-rekap-laporan-it .rekap-laporan-table thead th {
   padding: 9px 10px;
   font-size: 12px;
   line-height: 1.28;
@@ -5095,14 +5104,16 @@ body.navigation-progress::before {
   white-space: normal;
 }
 
-#view-laporan-it .laporan-it-table tbody td {
+#view-laporan-it .laporan-it-table tbody td,
+#view-rekap-laporan-it .rekap-laporan-table tbody td {
   padding: 8px 10px;
   font-size: 12.5px;
   line-height: 1.38;
   vertical-align: top;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-no {
+#view-laporan-it .laporan-it-table .laporan-col-no,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-no {
   width: 36px;
   padding-left: 6px;
   padding-right: 6px;
@@ -5110,12 +5121,14 @@ body.navigation-progress::before {
   white-space: nowrap;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-date {
+#view-laporan-it .laporan-it-table .laporan-col-date,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-date {
   width: 92px;
   white-space: nowrap;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-lokasi {
+#view-laporan-it .laporan-it-table .laporan-col-lokasi,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-lokasi {
   width: 13%;
   min-width: 105px;
   max-width: 155px;
@@ -5123,12 +5136,14 @@ body.navigation-progress::before {
   overflow-wrap: break-word;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-jenis {
+#view-laporan-it .laporan-it-table .laporan-col-jenis,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-jenis {
   width: 88px;
   white-space: nowrap;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-objek {
+#view-laporan-it .laporan-it-table .laporan-col-objek,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-objek {
   width: 16%;
   min-width: 118px;
   max-width: 185px;
@@ -5136,24 +5151,72 @@ body.navigation-progress::before {
   overflow-wrap: break-word;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-keluhan {
+#view-laporan-it .laporan-it-table .laporan-col-keluhan,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-keluhan {
   width: 22%;
   min-width: 135px;
   word-break: break-word;
   overflow-wrap: break-word;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-tindakan {
+#view-laporan-it .laporan-it-table .laporan-col-tindakan,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-tindakan {
   width: 24%;
   min-width: 145px;
   word-break: break-word;
   overflow-wrap: break-word;
 }
 
-#view-laporan-it .laporan-it-table .laporan-col-status {
+#view-laporan-it .laporan-it-table .laporan-col-status,
+#view-rekap-laporan-it .rekap-laporan-table .laporan-col-status {
   width: 88px;
   text-align: center;
   white-space: nowrap;
+}
+
+#view-rekap-laporan-it {
+  overflow: visible;
+}
+
+.rekap-laporan-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.rekap-laporan-filter-bar > select.asset-status-filter {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 6px 26px 6px 10px;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#view-rekap-laporan-it .rekap-laporan-summary-cards {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-bottom: 20px;
+}
+
+#view-rekap-laporan-it .rekap-laporan-summary-cards .summary-card {
+  padding: 10px 12px 14px;
+}
+
+#view-rekap-laporan-it .rekap-laporan-summary-cards .card-info h3 {
+  font-size: 1.32rem;
+}
+
+#view-rekap-laporan-it .rekap-laporan-summary-cards #rekap-stat-selesai {
+  color: var(--text-success);
+}
+
+#view-rekap-laporan-it .rekap-laporan-summary-cards #rekap-stat-progress {
+  color: var(--text-warning);
 }
 
 #view-laporan-it .laporan-it-table .laporan-it-actions-col {
@@ -5254,14 +5317,28 @@ body.navigation-progress::before {
 }
 
 @media (max-width: 1180px) {
-  .laporan-it-filter-bar {
+  .laporan-it-filter-bar,
+  .rekap-laporan-filter-bar {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #view-rekap-laporan-it .rekap-laporan-summary-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #view-rekap-laporan-it .rekap-laporan-summary-cards .summary-card:nth-child(5) {
+    border-left: 0;
   }
 }
 
 @media (max-width: 768px) {
-  .laporan-it-filter-bar {
+  .laporan-it-filter-bar,
+  .rekap-laporan-filter-bar {
     grid-template-columns: 1fr;
+  }
+  #view-rekap-laporan-it .rekap-laporan-summary-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #view-rekap-laporan-it .rekap-laporan-summary-cards .summary-card:nth-child(odd) {
+    border-left: 0;
   }
   .laporan-stat-divider {
     display: none;
@@ -6121,24 +6198,49 @@ body.navigation-progress::before {
   }
 
   #view-audit .report-signature,
-  #view-laporan-it .report-signature {
+  #view-laporan-it .report-signature,
+  #view-rekap-laporan-it .report-signature {
     display: flex !important;
     margin: 10mm auto 0 !important;
     page-break-inside: avoid;
     break-inside: avoid;
   }
 
-  #view-laporan-it .formal-report-header {
+  #view-laporan-it .formal-report-header,
+  #view-rekap-laporan-it .formal-report-header {
     display: block !important;
   }
 
-  #view-laporan-it {
+  #view-laporan-it,
+  #view-rekap-laporan-it {
     page: audit-report;
   }
 
   #view-laporan-it .no-print,
-  #view-laporan-it .laporan-it-actions-col {
+  #view-laporan-it .laporan-it-actions-col,
+  #view-rekap-laporan-it .no-print {
     display: none !important;
+  }
+
+  #view-rekap-laporan-it > .rekap-laporan-summary-cards {
+    display: grid !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    gap: 3mm !important;
+    margin: 0 0 4.5mm !important;
+  }
+
+  #view-rekap-laporan-it .rekap-laporan-summary-cards .summary-card {
+    min-height: 0 !important;
+    padding: 2.5mm !important;
+    box-shadow: none !important;
+  }
+
+  #view-rekap-laporan-it .rekap-laporan-summary-cards .card-info h3 {
+    font-size: 11pt !important;
+  }
+
+  #view-rekap-laporan-it .rekap-laporan-summary-cards .card-info p {
+    font-size: 7.5pt !important;
   }
 
   #view-laporan-it .laporan-it-stats-strip {
@@ -6148,21 +6250,26 @@ body.navigation-progress::before {
   }
 
   #view-laporan-it .laporan-it-table-wrapper,
-  #view-laporan-it .table-scroll {
+  #view-laporan-it .table-scroll,
+  #view-rekap-laporan-it .rekap-laporan-table-wrapper,
+  #view-rekap-laporan-it .table-scroll {
     width: 100% !important;
     overflow: visible !important;
   }
 
-  #view-laporan-it .laporan-it-table {
+  #view-laporan-it .laporan-it-table,
+  #view-rekap-laporan-it .rekap-laporan-table {
     width: 100% !important;
     min-width: 0 !important;
     border-collapse: collapse !important;
-    table-layout: auto !important;
+    table-layout: fixed !important;
     font-size: 8.5px !important;
   }
 
   #view-laporan-it .laporan-it-table th,
-  #view-laporan-it .laporan-it-table td {
+  #view-laporan-it .laporan-it-table td,
+  #view-rekap-laporan-it .rekap-laporan-table th,
+  #view-rekap-laporan-it .rekap-laporan-table td {
     min-width: 0 !important;
     max-width: none !important;
     padding: 4px 5px !important;
@@ -6171,26 +6278,38 @@ body.navigation-progress::before {
     vertical-align: top !important;
     white-space: normal !important;
     word-break: break-word !important;
-    overflow-wrap: break-word !important;
+    overflow-wrap: anywhere !important;
   }
 
-  #view-laporan-it .laporan-it-table .laporan-col-no { width: 4% !important; text-align: center !important; white-space: nowrap !important; }
-  #view-laporan-it .laporan-it-table .laporan-col-date { width: 9% !important; white-space: nowrap !important; }
-  #view-laporan-it .laporan-it-table .laporan-col-lokasi { width: 14% !important; }
-  #view-laporan-it .laporan-it-table .laporan-col-jenis { width: 9% !important; white-space: nowrap !important; }
-  #view-laporan-it .laporan-it-table .laporan-col-objek { width: 16% !important; }
-  #view-laporan-it .laporan-it-table .laporan-col-keluhan { width: 20% !important; }
-  #view-laporan-it .laporan-it-table .laporan-col-tindakan { width: 20% !important; }
-  #view-laporan-it .laporan-it-table .laporan-col-status { width: 8% !important; text-align: center !important; white-space: nowrap !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-no,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-no { width: 4% !important; text-align: center !important; white-space: nowrap !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-date,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-date { width: 9% !important; white-space: nowrap !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-lokasi,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-lokasi { width: 14% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-jenis,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-jenis { width: 9% !important; white-space: nowrap !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-objek,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-objek { width: 16% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-keluhan,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-keluhan { width: 20% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-tindakan,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-tindakan { width: 20% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-status,
+  #view-rekap-laporan-it .rekap-laporan-table .laporan-col-status { width: 8% !important; text-align: center !important; white-space: nowrap !important; }
 
   #view-laporan-it .laporan-type-badge,
-  #view-laporan-it .laporan-status-badge {
+  #view-laporan-it .laporan-status-badge,
+  #view-rekap-laporan-it .laporan-type-badge,
+  #view-rekap-laporan-it .laporan-status-badge {
     padding: 1px 5px !important;
     font-size: 8px !important;
   }
 
   #view-laporan-it .laporan-cell-sub,
-  #view-laporan-it .laporan-kendala-note {
+  #view-laporan-it .laporan-kendala-note,
+  #view-rekap-laporan-it .laporan-cell-sub,
+  #view-rekap-laporan-it .laporan-kendala-note {
     font-size: 8px !important;
     line-height: 1.25 !important;
   }

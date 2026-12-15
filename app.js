@@ -30,7 +30,7 @@ import {
   limit,
   serverTimestamp,
   isTableConfigured
-} from "./appwrite-bridge.js?v=20261215-appwrite-11";
+} from "./appwrite-bridge.js?v=20261215-appwrite-13";
 
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL, 'dhimasarrasy@gmail.com'];
@@ -132,6 +132,10 @@ const AUDIT_SIGNATURE_ADMIN_KEY = 'agrinas.auditSignature.admin';
 const AUDIT_SIGNATURE_MANAGER_KEY = 'agrinas.auditSignature.manager';
 const AUDIT_SIGNATURE_ADMIN_ROLE_KEY = 'agrinas.auditSignature.adminRole';
 const AUDIT_SIGNATURE_MANAGER_ROLE_KEY = 'agrinas.auditSignature.managerRole';
+const LAPORAN_IT_SIGNATURE_ADMIN_KEY = 'agrinas.laporanItSignature.admin';
+const LAPORAN_IT_SIGNATURE_MANAGER_KEY = 'agrinas.laporanItSignature.manager';
+const LAPORAN_IT_SIGNATURE_ADMIN_ROLE_KEY = 'agrinas.laporanItSignature.adminRole';
+const LAPORAN_IT_SIGNATURE_MANAGER_ROLE_KEY = 'agrinas.laporanItSignature.managerRole';
 
 function getUserFacingError(error) {
   const message = error && typeof error.message === 'string'
@@ -278,6 +282,13 @@ const App = {
   laporanItTypeFilter: 'all',
   laporanItLocationFilter: 'all',
   laporanItStatusFilter: 'all',
+  rekapLaporanMonthFilter: '',
+  rekapLaporanYearFilter: '',
+  rekapLaporanStaffFilter: 'all',
+  rekapLaporanUnitFilter: 'all',
+  rekapLaporanTypeFilter: 'all',
+  rekapLaporanStatusFilter: 'all',
+  signatureModalScope: 'audit',
   itUnitPrompted: false,
   expandedInventoryEmployeeIds: new Set(),
   expandedHardwareIds: new Set(),
@@ -294,6 +305,7 @@ const App = {
 
   init() {
     this.resetLaporanItPeriodToCurrentMonth();
+    this.resetRekapLaporanItPeriodToCurrentMonth();
     this.updateHeaderDate();
     this.loadAuditSignatureSettings();
     if (!this.dateRefreshTimer) {
@@ -747,6 +759,7 @@ const App = {
     this.itUnitPrompted = true;
     this.inventoryLocationFilter = selected || 'all';
     this.auditLocationFilter = selected || 'all';
+    this.rekapLaporanUnitFilter = selected || 'all';
     this.hardwareLocationFilter = 'all';
     this.updateHeaderUnitIndicator(true);
     this.applyDataScope();
@@ -762,6 +775,7 @@ const App = {
     State.selectedUserUnit = selected;
     this.inventoryLocationFilter = selected || 'all';
     this.auditLocationFilter = selected || 'all';
+    this.rekapLaporanUnitFilter = selected || 'all';
     this.hardwareLocationFilter = 'all';
     this.updateHeaderUnitIndicator(false);
     this.applyDataScope();
@@ -1315,6 +1329,7 @@ const App = {
     State.kebunUsers = normalized;
     this.renderKebunUserList();
     this.populateLaporanItLocationFilter();
+    this.populateRekapLaporanStaffFilter();
   },
 
   async addKebunUser(e) {
@@ -1572,7 +1587,9 @@ const App = {
       this.renderEditEmailList();
       this.renderKebunUserList();
       this.populateLaporanItLocationFilter();
+      this.populateRekapLaporanStaffFilter();
       if (this.currentView === 'laporan-it') this.renderLaporanItTable();
+      if (this.currentView === 'rekap-laporan-it') this.renderRekapLaporanItReport();
       if (State.user) {
         if (this.hasAuthorizedAccess(State.user)) this.updateRoleUI(State.user);
         else await this.denyUnauthorizedUser();
@@ -1640,6 +1657,7 @@ const App = {
       this.applyDataScope();
       this.renderCurrentView();
       if (this.currentView !== 'dashboard') this.renderDashboard();
+      if (this.currentView !== 'rekap-laporan-it') this.renderRekapLaporanItReport();
       this.renderDataUpdateStamp();
     }, (error) => {
       console.error('Gagal menyinkronkan data laporan kerja IT Support:', error);
@@ -1777,6 +1795,11 @@ const App = {
       this.laporanItLocationFilter = 'all';
       this.laporanItStatusFilter = 'all';
       this.resetLaporanItPeriodToCurrentMonth();
+      this.rekapLaporanStaffFilter = 'all';
+      this.rekapLaporanUnitFilter = 'all';
+      this.rekapLaporanTypeFilter = 'all';
+      this.rekapLaporanStatusFilter = 'all';
+      this.resetRekapLaporanItPeriodToCurrentMonth();
       document.body.classList.remove('role-user-kebun', 'role-unit-editor', 'role-non-it');
       this.updateHeaderUnitIndicator(false);
       this.closeModal('modal-select-unit');
@@ -1851,8 +1874,9 @@ const App = {
       jabatan: { main: 'Master Jabatan', sub: 'DAFTAR JABATAN & LEVEL AKSES SISTEM' },
       inventaris: { main: 'Data Inventaris', sub: 'REKAP BARANG & PEMEGANG INVENTARIS' },
       network: { main: 'Network & Server', sub: 'INFRASTRUKTUR JARINGAN & SERVER' },
-      'laporan-it': { main: 'Laporan Kerja IT Support', sub: 'REKAP PEKERJAAN HARIAN & BULANAN TEKNISI IT' },
+      'laporan-it': { main: 'Laporan Kerja IT Support', sub: 'REKAP PEKERJAAN HARIAN & BULANAN IT SUPPORT' },
       audit: { main: 'Laporan Inventaris', sub: 'REKAPITULASI ASET IT & CETAK LAPORAN INVENTARIS' },
+      'rekap-laporan-it': { main: 'Rekap Laporan Kerja', sub: 'PRATINJAU FORMAL & CETAK LAPORAN KERJA IT SUPPORT' },
       pengaturan: { main: 'Pengaturan Sistem', sub: 'PROFIL AKUN & PENGATURAN SISTEM' }
     };
 
@@ -1875,6 +1899,7 @@ const App = {
       case 'network': this.renderNetworkTable(); break;
       case 'laporan-it': this.renderLaporanItTable(); break;
       case 'audit': this.renderAuditReport(); break;
+      case 'rekap-laporan-it': this.renderRekapLaporanItReport(); break;
       case 'pengaturan': this.renderSettingsView(); break;
     }
   },
@@ -1889,6 +1914,7 @@ const App = {
     this.renderNetworkTable();
     this.renderLaporanItTable();
     this.renderAuditReport();
+    this.renderRekapLaporanItReport();
     this.renderDataUpdateStamp();
   },
 
@@ -4269,7 +4295,7 @@ const App = {
     if (name && email && name.toLowerCase() !== email) {
       return `${name} (${email})`;
     }
-    return name || email || 'Teknisi IT';
+    return name || email || 'IT Support';
   },
 
   populateLaporanItLokasiDropdown(selectedLokasi = '') {
@@ -4754,6 +4780,7 @@ const App = {
       Raw.laporan_it.sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
       this.applyDataScope();
       this.renderCurrentView();
+      if (this.currentView !== 'rekap-laporan-it') this.renderRekapLaporanItReport();
       this.renderDashboard();
       await this.logActivity(
         id ? 'Edit' : 'Tambah',
@@ -4795,6 +4822,7 @@ const App = {
       Raw.laporan_it = Raw.laporan_it.filter(r => r.id !== id);
       this.applyDataScope();
       this.renderCurrentView();
+      if (this.currentView !== 'rekap-laporan-it') this.renderRekapLaporanItReport();
       this.renderDashboard();
       await this.logActivity(
         'Hapus',
@@ -4807,13 +4835,12 @@ const App = {
     }
   },
 
-  exportLaporanItExcel() {
+  downloadLaporanItExcelWorkbook(items, filePrefix = 'Laporan_Kerja_IT_Support', periodLabel = '', scopeSlugRaw = '') {
     if (typeof window.XLSX === 'undefined') {
       this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
       return;
     }
-    const items = this.getFilteredLaporanItItems();
-    if (items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       this.showToast('Tidak ada data laporan kerja IT pada filter aktif untuk diekspor.', 'warning');
       return;
     }
@@ -4822,7 +4849,7 @@ const App = {
       'No',
       'Tanggal Pekerjaan',
       'Lokasi / Unit',
-      'Petugas / Teknisi IT',
+      'IT Support',
       'Jenis Pekerjaan',
       'Nama Perangkat / Objek Pekerjaan',
       'Sumber Request / Pemohon',
@@ -4836,7 +4863,7 @@ const App = {
       No: idx + 1,
       'Tanggal Pekerjaan': item.tanggal || '',
       'Lokasi / Unit': this.normalizeLocationName(item.lokasi) || '',
-      'Petugas / Teknisi IT': item.petugas || item.petugas_email || '',
+      'IT Support': item.petugas || item.petugas_email || '',
       'Jenis Pekerjaan': item.jenis_pekerjaan || '',
       'Nama Perangkat / Objek Pekerjaan': item.objek_pekerjaan || '',
       'Sumber Request / Pemohon': item.sumber_request || '-',
@@ -4863,10 +4890,19 @@ const App = {
     ];
     window.XLSX.utils.book_append_sheet(wb, ws, 'Laporan Kerja IT');
 
-    const periodSlug = this.getLaporanItPeriodLabel().replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
-    const scopeSlug = this.getLaporanItScopeFileSlug().replace(/^_|_$/g, '');
-    window.XLSX.writeFile(wb, `Laporan_Kerja_IT_Support_${periodSlug}_${scopeSlug}.xlsx`);
+    const periodSlug = String(periodLabel || 'Semua_Periode').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const scopeSlug = String(scopeSlugRaw || 'Semua_IT_Support').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+    window.XLSX.writeFile(wb, `${filePrefix}_${periodSlug}_${scopeSlug}.xlsx`);
     this.showToast('Rekap Laporan Kerja IT Support (.xlsx) berhasil diunduh.');
+  },
+
+  exportLaporanItExcel() {
+    this.downloadLaporanItExcelWorkbook(
+      this.getFilteredLaporanItItems(),
+      'Laporan_Kerja_IT_Support',
+      this.getLaporanItPeriodLabel(),
+      this.getLaporanItScopeFileSlug()
+    );
   },
 
   printLaporanItReport() {
@@ -4874,6 +4910,345 @@ const App = {
       this.navigateTo('laporan-it');
     } else {
       this.renderLaporanItTable();
+    }
+    setTimeout(() => window.print(), 200);
+  },
+
+  // --- REKAP LAPORAN KERJA (PRATINJAU DOKUMEN FORMAL & CETAK PDF) ---
+  resetRekapLaporanItPeriodToCurrentMonth() {
+    const today = this.getTodayDate();
+    this.rekapLaporanYearFilter = today.slice(0, 4);
+    this.rekapLaporanMonthFilter = today.slice(5, 7);
+  },
+
+  populateRekapLaporanYearFilter() {
+    const select = document.getElementById('rekap-laporan-year-filter');
+    if (!select) return;
+    const currentYear = Number(this.getTodayDate().slice(0, 4)) || new Date().getFullYear();
+    const startYear = 2025;
+    const endYear = Math.max(startYear, currentYear) + 1;
+    const yearsSet = new Set();
+    for (let yr = startYear; yr <= endYear; yr++) {
+      yearsSet.add(String(yr));
+    }
+    const allLaporan = Raw.laporan_it.length ? Raw.laporan_it : State.laporan_it;
+    allLaporan.forEach(item => {
+      const y = String(item && item.tanggal || '').slice(0, 4);
+      if (/^\d{4}$/.test(y)) yearsSet.add(y);
+    });
+    const sortedYears = [...yearsSet].sort((a, b) => Number(b) - Number(a));
+    if (this.rekapLaporanYearFilter !== 'all' && !yearsSet.has(this.rekapLaporanYearFilter)) {
+      this.rekapLaporanYearFilter = String(currentYear);
+    }
+    select.innerHTML = `<option value="all">Semua Tahun</option>` +
+      sortedYears.map(y => `<option value="${this.escape(y)}">${this.escape(y)}</option>`).join('');
+    select.value = this.rekapLaporanYearFilter || String(currentYear);
+  },
+
+  populateRekapLaporanStaffFilter() {
+    const select = document.getElementById('rekap-laporan-staff-filter');
+    if (!select) return;
+
+    const validStaff = this.getLaporanItSupportStaffByKey(this.rekapLaporanStaffFilter);
+    this.rekapLaporanStaffFilter = validStaff ? validStaff.email : 'all';
+
+    select.innerHTML = [
+      '<option value="all">Semua IT Support</option>',
+      ...LAPORAN_IT_SUPPORT_STAFF.map(staff => {
+        const units = this.getDynamicUnitsForItSupport(staff.email);
+        const unitLabel = units.length > 0 ? units.join(', ') : staff.email;
+        return `<option value="${this.escape(staff.email)}">${this.escape(`${staff.shortName} (${unitLabel})`)}</option>`;
+      })
+    ].join('');
+    select.value = this.rekapLaporanStaffFilter;
+  },
+
+  populateRekapLaporanUnitFilter() {
+    const select = document.getElementById('rekap-laporan-unit-filter');
+    if (!select) return;
+
+    const isReadOnlyKebunUser = !this.canManageData() && !this.isUnitEditor() && State.assignedKebuns.length > 0;
+    if (isReadOnlyKebunUser && State.assignedKebuns.length === 1) {
+      const lockedUnit = this.normalizeLocationName(State.assignedKebuns[0]);
+      this.rekapLaporanUnitFilter = lockedUnit;
+      select.innerHTML = `<option value="${this.escape(lockedUnit)}">${this.escape(lockedUnit)}</option>`;
+      select.value = lockedUnit;
+      select.disabled = true;
+      return;
+    }
+
+    select.disabled = false;
+    const masterLocations = this.getDynamicMasterKebunLocations();
+    const masterByLower = new Map(masterLocations.map(item => [item.nama_kebun.toLowerCase(), item]));
+
+    let candidateLocations = [];
+    if (isReadOnlyKebunUser) {
+      const allowedNames = State.selectedUserUnit ? [State.selectedUserUnit] : State.assignedKebuns;
+      candidateLocations = allowedNames.map(name => {
+        const cleaned = this.normalizeLocationName(name);
+        return masterByLower.get(cleaned.toLowerCase()) || { nama_kebun: cleaned, kategori: '' };
+      });
+    } else {
+      const mergedMap = new Map(masterByLower);
+      State.laporan_it.forEach(item => {
+        const loc = this.normalizeLocationName(item && item.lokasi);
+        if (loc && !mergedMap.has(loc.toLowerCase())) {
+          mergedMap.set(loc.toLowerCase(), { nama_kebun: loc, kategori: '' });
+        }
+      });
+      candidateLocations = [...mergedMap.values()];
+    }
+
+    const defaultLabel = isReadOnlyKebunUser ? 'Semua Unit Saya' : 'Semua Lokasi / Unit';
+    select.innerHTML = this.buildGroupedLocationOptionsHtml(
+      candidateLocations,
+      `<option value="all">${defaultLabel}</option>`,
+      this.rekapLaporanUnitFilter,
+      false
+    );
+
+    if (this.rekapLaporanUnitFilter && this.rekapLaporanUnitFilter !== 'all') {
+      const matchedOpt = Array.from(select.options).find(
+        opt => opt.value.toLowerCase() === this.rekapLaporanUnitFilter.toLowerCase()
+      );
+      this.rekapLaporanUnitFilter = matchedOpt ? matchedOpt.value : 'all';
+    } else {
+      this.rekapLaporanUnitFilter = 'all';
+    }
+    select.value = this.rekapLaporanUnitFilter;
+  },
+
+  getRekapLaporanPeriodLabel() {
+    const monthNames = {
+      '01': 'Januari', '02': 'Februari', '03': 'Maret', '04': 'April',
+      '05': 'Mei', '06': 'Juni', '07': 'Juli', '08': 'Agustus',
+      '09': 'September', '10': 'Oktober', '11': 'November', '12': 'Desember'
+    };
+    const m = this.rekapLaporanMonthFilter || 'all';
+    const y = this.rekapLaporanYearFilter || 'all';
+    if (m === 'all' && y === 'all') return 'Semua Periode';
+    if (m === 'all') return `Tahun ${y}`;
+    const mName = monthNames[m] || m;
+    if (y === 'all') return `Bulan ${mName} (Semua Tahun)`;
+    return `${mName} ${y}`;
+  },
+
+  getRekapLaporanScopeInfo() {
+    const staff = this.getLaporanItSupportStaffByKey(this.rekapLaporanStaffFilter);
+    const staffLabel = staff
+      ? (() => {
+          const units = this.getDynamicUnitsForItSupport(staff.email);
+          return units.length > 0
+            ? `IT Support ${staff.shortName} (${units.join(', ')})`
+            : `IT Support ${staff.shortName}`;
+        })()
+      : 'Semua IT Support';
+
+    let unitLabel = 'Semua Lokasi';
+    if (this.rekapLaporanUnitFilter && this.rekapLaporanUnitFilter !== 'all') {
+      unitLabel = this.normalizeLocationName(this.rekapLaporanUnitFilter);
+    } else if (State.selectedUserUnit) {
+      unitLabel = State.selectedUserUnit;
+    } else if (this.isITUser() && State.itSelectedUnit) {
+      unitLabel = State.itSelectedUnit;
+    } else if (!this.isUnitEditor() && State.assignedKebuns.length === 1) {
+      unitLabel = State.assignedKebuns[0];
+    } else if (!this.isUnitEditor() && State.assignedKebuns.length > 1) {
+      unitLabel = `Semua Unit Saya (${State.assignedKebuns.join(', ')})`;
+    } else if (this.isUnitEditor() && State.assignedKebuns.length > 0) {
+      unitLabel = `Cakupan Akun & Lintas Unit (${State.assignedKebuns.join(', ')})`;
+    }
+
+    const staffSlug = staff ? `IT_Support_${staff.shortName}` : 'Semua_IT_Support';
+    const unitSlug = (this.rekapLaporanUnitFilter && this.rekapLaporanUnitFilter !== 'all')
+      ? this.normalizeLocationName(this.rekapLaporanUnitFilter)
+      : 'Semua_Lokasi';
+    return {
+      staffLabel,
+      unitLabel,
+      fileSlug: `${staffSlug}_${unitSlug}`
+    };
+  },
+
+  getFilteredRekapLaporanItItems() {
+    const globalSearch = (this.globalKeyword || '').trim().toLowerCase();
+    const monthFilter = this.rekapLaporanMonthFilter || 'all';
+    const yearFilter = this.rekapLaporanYearFilter || 'all';
+    const staffFilter = this.rekapLaporanStaffFilter || 'all';
+    const unitFilter = (this.rekapLaporanUnitFilter || 'all').trim().toLowerCase();
+    const typeFilter = (this.rekapLaporanTypeFilter || 'all').trim().toLowerCase();
+    const statusFilter = (this.rekapLaporanStatusFilter || 'all').trim().toLowerCase();
+
+    return State.laporan_it.filter(item => {
+      const tanggal = String(item.tanggal || '').trim();
+      const itemYear = tanggal.slice(0, 4);
+      const itemMonth = tanggal.slice(5, 7);
+      if (monthFilter !== 'all') {
+        if (itemMonth !== monthFilter) return false;
+        if (yearFilter !== 'all' && itemYear !== yearFilter) return false;
+      } else if (yearFilter !== 'all' && itemYear !== yearFilter) {
+        return false;
+      }
+
+      if (!this.matchesLaporanItSupportFilter(item, staffFilter)) {
+        return false;
+      }
+      if (unitFilter !== 'all' && this.normalizeLocationName(item.lokasi).toLowerCase() !== unitFilter) {
+        return false;
+      }
+      if (typeFilter !== 'all' && String(item.jenis_pekerjaan || '').trim().toLowerCase() !== typeFilter) {
+        return false;
+      }
+      if (statusFilter !== 'all' && String(item.status || '').trim().toLowerCase() !== statusFilter) {
+        return false;
+      }
+
+      if (globalSearch) {
+        const haystack = [
+          item.tanggal,
+          this.normalizeLocationName(item.lokasi),
+          item.petugas,
+          item.petugas_email,
+          item.jenis_pekerjaan,
+          item.objek_pekerjaan,
+          item.sumber_request,
+          item.keluhan,
+          item.tindakan,
+          item.status,
+          item.keterangan_kendala
+        ].map(v => String(v || '').toLowerCase());
+        if (!haystack.some(v => v.includes(globalSearch))) return false;
+      }
+      return true;
+    });
+  },
+
+  renderRekapLaporanItReport() {
+    const tbody = document.getElementById('table-rekap-laporan-it-body');
+    if (!tbody) return;
+
+    this.populateRekapLaporanYearFilter();
+    this.populateRekapLaporanStaffFilter();
+    this.populateRekapLaporanUnitFilter();
+
+    const monthSelect = document.getElementById('rekap-laporan-month-filter');
+    if (monthSelect) monthSelect.value = this.rekapLaporanMonthFilter || 'all';
+    const typeSelect = document.getElementById('rekap-laporan-type-filter');
+    if (typeSelect) typeSelect.value = this.rekapLaporanTypeFilter || 'all';
+    const statusSelect = document.getElementById('rekap-laporan-status-filter');
+    if (statusSelect) statusSelect.value = this.rekapLaporanStatusFilter || 'all';
+
+    const filtered = this.getFilteredRekapLaporanItItems();
+    const periodLabel = this.getRekapLaporanPeriodLabel();
+    const { staffLabel, unitLabel } = this.getRekapLaporanScopeInfo();
+
+    const subtitleEl = document.getElementById('rekap-laporan-active-scope-label');
+    if (subtitleEl) {
+      subtitleEl.textContent = `Periode: ${periodLabel} · ${staffLabel} · Lokasi: ${unitLabel}`;
+    }
+    const printPeriodEl = document.getElementById('rekap-laporan-print-period');
+    if (printPeriodEl) {
+      printPeriodEl.textContent = `Periode: ${periodLabel}`;
+    }
+    const printScopeEl = document.getElementById('rekap-laporan-print-scope');
+    if (printScopeEl) {
+      printScopeEl.textContent = `Cakupan IT Support: ${staffLabel} · Lokasi / Unit: ${unitLabel}`;
+    }
+    const printDateEl = document.getElementById('rekap-laporan-print-date');
+    if (printDateEl) {
+      printDateEl.textContent = `Dicetak pada: ${new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })}`;
+    }
+    this.updateReportSignatureNames();
+
+    let doneCount = 0;
+    let progressCount = 0;
+    let hwCount = 0;
+    let swCount = 0;
+    let netCount = 0;
+    let admCount = 0;
+
+    filtered.forEach(item => {
+      if (String(item.status || '').trim().toLowerCase() === 'on progress') progressCount++;
+      else doneCount++;
+
+      const t = String(item.jenis_pekerjaan || '').trim().toLowerCase();
+      if (t === 'hardware') hwCount++;
+      else if (t === 'software') swCount++;
+      else if (t === 'network') netCount++;
+      else if (t === 'administrasi') admCount++;
+    });
+
+    const setStat = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    setStat('rekap-stat-total', filtered.length);
+    setStat('rekap-stat-selesai', doneCount);
+    setStat('rekap-stat-progress', progressCount);
+    setStat('rekap-stat-hardware', hwCount);
+    setStat('rekap-stat-software', swCount);
+    setStat('rekap-stat-network', netCount);
+    setStat('rekap-stat-administrasi', admCount);
+
+    const showingEl = document.getElementById('showing-rekap-laporan-it');
+    if (showingEl) {
+      showingEl.textContent = `Menampilkan ${filtered.length} dari ${State.laporan_it.length} laporan (${periodLabel})`;
+    }
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding: 26px; color: var(--text-muted);">Belum ada data laporan kerja IT Support pada filter periode dan cakupan ini.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((item, index) => {
+      const lokasiDisplay = this.normalizeLocationName(item.lokasi) || '-';
+      const petugasDisplay = item.petugas || item.petugas_email || '-';
+      const pemohonHtml = item.sumber_request
+        ? `<div class="laporan-cell-sub">Pemohon: ${this.escape(item.sumber_request)}</div>`
+        : '';
+      const isProgress = String(item.status || '').trim().toLowerCase() === 'on progress';
+      const tindakanText = String(item.tindakan || '').trim();
+      const kendalaText = String(item.keterangan_kendala || '').trim();
+      const kendalaHtml = kendalaText
+        ? `<div class="laporan-kendala-note${isProgress ? ' is-progress' : ''}"><strong>Kendala:</strong> ${this.escape(kendalaText)}</div>`
+        : (isProgress ? '<div class="laporan-kendala-note is-progress"><strong>Kendala:</strong> Belum dirinci</div>' : '');
+
+      return `
+        <tr class="${isProgress ? 'laporan-row--progress' : ''}">
+          <td class="laporan-col-no">${index + 1}</td>
+          <td class="laporan-col-date"><strong>${this.formatDate(item.tanggal) || this.escape(item.tanggal || '-')}</strong></td>
+          <td class="laporan-col-lokasi">
+            <div class="laporan-cell-primary">${this.escape(lokasiDisplay)}</div>
+            <div class="laporan-cell-sub">${this.escape(petugasDisplay)}</div>
+          </td>
+          <td class="laporan-col-jenis">${this.getLaporanItTypeBadge(item.jenis_pekerjaan)}</td>
+          <td class="laporan-col-objek">
+            <div class="laporan-cell-primary">${this.escape(item.objek_pekerjaan || '-')}</div>
+            ${pemohonHtml}
+          </td>
+          <td class="laporan-col-keluhan"><div class="laporan-multiline-text">${this.escape(item.keluhan || '-')}</div></td>
+          <td class="laporan-col-tindakan"><div class="laporan-multiline-text">${this.escape(tindakanText || '-')}</div>${kendalaHtml}</td>
+          <td class="laporan-col-status">${this.getLaporanItStatusBadge(item.status)}</td>
+        </tr>
+      `;
+    }).join('');
+  },
+
+  exportRekapLaporanItExcel() {
+    const { fileSlug } = this.getRekapLaporanScopeInfo();
+    this.downloadLaporanItExcelWorkbook(
+      this.getFilteredRekapLaporanItItems(),
+      'Rekap_Laporan_Kerja_IT_Support',
+      this.getRekapLaporanPeriodLabel(),
+      fileSlug
+    );
+  },
+
+  printRekapLaporanItReport() {
+    if (this.currentView !== 'rekap-laporan-it') {
+      this.navigateTo('rekap-laporan-it');
+    } else {
+      this.renderRekapLaporanItReport();
     }
     setTimeout(() => window.print(), 200);
   },
@@ -6732,6 +7107,39 @@ const App = {
     };
   },
 
+  getLaporanItSignatureValues() {
+    const headerNameEl = document.getElementById('header-user-name');
+    const headerRoleEl = document.getElementById('header-user-role');
+    const defaultAdminName = headerNameEl && headerNameEl.textContent.trim()
+      ? headerNameEl.textContent.trim()
+      : '-';
+    const defaultAdminRole = this.isUnitEditor()
+      ? 'IT Support'
+      : (headerRoleEl && headerRoleEl.textContent.trim() ? headerRoleEl.textContent.trim() : 'IT Support');
+    let savedAdminName = '';
+    let savedManagerName = '';
+    let savedAdminRole = '';
+    let savedManagerRole = '';
+    try {
+      savedAdminName = (localStorage.getItem(LAPORAN_IT_SIGNATURE_ADMIN_KEY) || '').trim();
+      savedManagerName = (localStorage.getItem(LAPORAN_IT_SIGNATURE_MANAGER_KEY) || '').trim();
+      savedAdminRole = (localStorage.getItem(LAPORAN_IT_SIGNATURE_ADMIN_ROLE_KEY) || '').trim();
+      savedManagerRole = (localStorage.getItem(LAPORAN_IT_SIGNATURE_MANAGER_ROLE_KEY) || '').trim();
+    } catch (error) {
+      console.error('Gagal membaca penandatangan laporan kerja dari localStorage:', error);
+    }
+    return {
+      adminRole: savedAdminRole || defaultAdminRole,
+      adminName: savedAdminName || defaultAdminName,
+      managerRole: savedManagerRole || 'Manajer IT / Pimpinan',
+      managerName: savedManagerName || '-',
+      rawAdminRole: savedAdminRole,
+      rawAdminName: savedAdminName,
+      rawManagerRole: savedManagerRole,
+      rawManagerName: savedManagerName
+    };
+  },
+
   loadAuditSignatureSettings() {
     const vals = this.getAuditSignatureValues();
     const adminRoleInput = document.getElementById('audit-signature-admin-role');
@@ -6813,7 +7221,7 @@ const App = {
       setOrRemove(AUDIT_SIGNATURE_MANAGER_ROLE_KEY, managerRole);
       setOrRemove(AUDIT_SIGNATURE_MANAGER_KEY, managerName);
       this.loadAuditSignatureSettings();
-      this.showToast('Penanda tangan laporan inventaris berhasil disimpan.');
+      this.showToast('Penandatangan Laporan Inventaris berhasil disimpan.');
       return true;
     } catch (error) {
       console.error('Gagal menyimpan penanda tangan laporan:', error);
@@ -6822,8 +7230,33 @@ const App = {
     }
   },
 
+  persistLaporanItSignatures({ adminRole, adminName, managerRole, managerName }) {
+    try {
+      const setOrRemove = (key, value) => {
+        const cleaned = String(value || '').trim();
+        if (cleaned) localStorage.setItem(key, cleaned);
+        else localStorage.removeItem(key);
+      };
+      setOrRemove(LAPORAN_IT_SIGNATURE_ADMIN_ROLE_KEY, adminRole);
+      setOrRemove(LAPORAN_IT_SIGNATURE_ADMIN_KEY, adminName);
+      setOrRemove(LAPORAN_IT_SIGNATURE_MANAGER_ROLE_KEY, managerRole);
+      setOrRemove(LAPORAN_IT_SIGNATURE_MANAGER_KEY, managerName);
+      this.updateReportSignatureNames();
+      this.showToast('Penandatangan Rekap Laporan Kerja berhasil disimpan.');
+      return true;
+    } catch (error) {
+      console.error('Gagal menyimpan penandatangan laporan kerja:', error);
+      this.showToast('Penandatangan tidak dapat disimpan di browser ini.', 'error');
+      return false;
+    }
+  },
+
   saveAuditSignatures(e) {
     e.preventDefault();
+    if (!this.canMutateOperationalData()) {
+      this.showToast('Akun Lihat Saja tidak memiliki akses mengubah penandatangan.', 'warning');
+      return;
+    }
     this.persistAuditSignatures({
       adminRole: document.getElementById('audit-signature-admin-role')?.value || '',
       adminName: document.getElementById('audit-signature-admin')?.value || '',
@@ -6832,8 +7265,20 @@ const App = {
     });
   },
 
-  openAuditSignatureModal() {
-    const vals = this.getAuditSignatureValues();
+  openAuditSignatureModal(scope = 'audit') {
+    if (!this.canMutateOperationalData()) {
+      this.showToast('Akun Lihat Saja hanya dapat melihat, mencetak, dan mengekspor laporan.', 'warning');
+      return;
+    }
+    const isLaporanItScope = scope === 'rekap-laporan-it' || scope === 'laporan-it';
+    this.signatureModalScope = isLaporanItScope ? 'rekap-laporan-it' : 'audit';
+    const vals = isLaporanItScope ? this.getLaporanItSignatureValues() : this.getAuditSignatureValues();
+    const titleEl = document.getElementById('modal-audit-signatures-title');
+    if (titleEl) {
+      titleEl.textContent = isLaporanItScope
+        ? 'Ubah Penandatangan Rekap Laporan Kerja'
+        : 'Ubah Penandatangan Laporan Inventaris';
+    }
     const adminRoleEl = document.getElementById('modal-sign-admin-role');
     const adminNameEl = document.getElementById('modal-sign-admin-name');
     const managerRoleEl = document.getElementById('modal-sign-manager-role');
@@ -6847,33 +7292,38 @@ const App = {
 
   saveAuditSignatureModal(e) {
     e.preventDefault();
-    const ok = this.persistAuditSignatures({
+    if (!this.canMutateOperationalData()) {
+      this.showToast('Akun Lihat Saja tidak memiliki akses mengubah penandatangan.', 'warning');
+      return;
+    }
+    const payload = {
       adminRole: document.getElementById('modal-sign-admin-role')?.value || '',
       adminName: document.getElementById('modal-sign-admin-name')?.value || '',
       managerRole: document.getElementById('modal-sign-manager-role')?.value || '',
       managerName: document.getElementById('modal-sign-manager-name')?.value || ''
-    });
+    };
+    const ok = this.signatureModalScope === 'rekap-laporan-it'
+      ? this.persistLaporanItSignatures(payload)
+      : this.persistAuditSignatures(payload);
     if (ok) this.closeModal('modal-audit-signatures');
   },
 
   updateReportSignatureNames() {
-    const vals = this.getAuditSignatureValues();
-    ['sign-admin-role', 'laporan-sign-admin-role'].forEach(id => {
+    const auditVals = this.getAuditSignatureValues();
+    const setById = (id, text) => {
       const el = document.getElementById(id);
-      if (el) el.textContent = vals.adminRole;
-    });
-    ['sign-admin-name', 'laporan-sign-admin-name'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = vals.adminName;
-    });
-    ['sign-manager-role', 'laporan-sign-manager-role'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = vals.managerRole;
-    });
-    ['sign-manager-name', 'laporan-sign-manager-name'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = vals.managerName;
-    });
+      if (el) el.textContent = text;
+    };
+    setById('sign-admin-role', auditVals.adminRole);
+    setById('sign-admin-name', auditVals.adminName);
+    setById('sign-manager-role', auditVals.managerRole);
+    setById('sign-manager-name', auditVals.managerName);
+
+    const laporanVals = this.getLaporanItSignatureValues();
+    ['laporan-sign-admin-role', 'rekap-sign-admin-role'].forEach(id => setById(id, laporanVals.adminRole));
+    ['laporan-sign-admin-name', 'rekap-sign-admin-name'].forEach(id => setById(id, laporanVals.adminName));
+    ['laporan-sign-manager-role', 'rekap-sign-manager-role'].forEach(id => setById(id, laporanVals.managerRole));
+    ['laporan-sign-manager-name', 'rekap-sign-manager-name'].forEach(id => setById(id, laporanVals.managerName));
   },
 
   async logActivity(action, collectionName, itemName) {
@@ -7546,6 +7996,56 @@ const App = {
       });
     }
 
+    const rekapMonthFilter = document.getElementById('rekap-laporan-month-filter');
+    if (rekapMonthFilter) {
+      rekapMonthFilter.addEventListener('change', (e) => {
+        this.rekapLaporanMonthFilter = e.target.value;
+        if (e.target.value === 'all') {
+          this.rekapLaporanYearFilter = 'all';
+          const yearEl = document.getElementById('rekap-laporan-year-filter');
+          if (yearEl) yearEl.value = 'all';
+        } else if (this.rekapLaporanYearFilter === 'all') {
+          this.rekapLaporanYearFilter = this.getTodayDate().slice(0, 4);
+        }
+        this.renderRekapLaporanItReport();
+      });
+    }
+    const rekapYearFilter = document.getElementById('rekap-laporan-year-filter');
+    if (rekapYearFilter) {
+      rekapYearFilter.addEventListener('change', (e) => {
+        this.rekapLaporanYearFilter = e.target.value;
+        this.renderRekapLaporanItReport();
+      });
+    }
+    const rekapStaffFilter = document.getElementById('rekap-laporan-staff-filter');
+    if (rekapStaffFilter) {
+      rekapStaffFilter.addEventListener('change', (e) => {
+        this.rekapLaporanStaffFilter = e.target.value;
+        this.renderRekapLaporanItReport();
+      });
+    }
+    const rekapUnitFilter = document.getElementById('rekap-laporan-unit-filter');
+    if (rekapUnitFilter) {
+      rekapUnitFilter.addEventListener('change', (e) => {
+        this.rekapLaporanUnitFilter = e.target.value;
+        this.renderRekapLaporanItReport();
+      });
+    }
+    const rekapTypeFilter = document.getElementById('rekap-laporan-type-filter');
+    if (rekapTypeFilter) {
+      rekapTypeFilter.addEventListener('change', (e) => {
+        this.rekapLaporanTypeFilter = e.target.value;
+        this.renderRekapLaporanItReport();
+      });
+    }
+    const rekapStatusFilter = document.getElementById('rekap-laporan-status-filter');
+    if (rekapStatusFilter) {
+      rekapStatusFilter.addEventListener('change', (e) => {
+        this.rekapLaporanStatusFilter = e.target.value;
+        this.renderRekapLaporanItReport();
+      });
+    }
+
     document.getElementById('table-inventaris-body').addEventListener('click', (e) => {
       const deleteBtn = e.target.closest('[data-inventory-action="delete"]');
       if (deleteBtn) {
@@ -7602,7 +8102,11 @@ const App = {
     document.getElementById('avatar-preview-circle').addEventListener('click', () => this.openAvatarLightbox());
     document.getElementById('info-modal-avatar').addEventListener('click', () => this.openAvatarLightbox(State.userPhotoData));
     document.getElementById('form-audit-signatures').addEventListener('submit', (e) => this.saveAuditSignatures(e));
-    document.getElementById('btn-edit-audit-signatures').addEventListener('click', () => this.openAuditSignatureModal());
+    document.getElementById('btn-edit-audit-signatures').addEventListener('click', () => this.openAuditSignatureModal('audit'));
+    const btnEditRekapSign = document.getElementById('btn-edit-rekap-laporan-signatures');
+    if (btnEditRekapSign) {
+      btnEditRekapSign.addEventListener('click', () => this.openAuditSignatureModal('rekap-laporan-it'));
+    }
     document.getElementById('form-audit-signatures-modal').addEventListener('submit', (e) => this.saveAuditSignatureModal(e));
     document.getElementById('form-it-support-settings').addEventListener('submit', (e) => this.saveItSupportSettings(e));
     document.getElementById('btn-print-qr').addEventListener('click', () => this.printQrLabel());
