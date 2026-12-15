@@ -28,8 +28,9 @@ import {
   where,
   orderBy,
   limit,
-  serverTimestamp
-} from "./appwrite-bridge.js?v=20261214-appwrite-5";
+  serverTimestamp,
+  isTableConfigured
+} from "./appwrite-bridge.js?v=20261215-appwrite-11";
 
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL, 'dhimasarrasy@gmail.com'];
@@ -115,6 +116,12 @@ const IT_SUPPORT_AREAS = [
     shortLabel: 'Area Agung',
     units: ['WHS 1', 'WHS 2', 'WHS 3', 'PKS WHS', 'Teluk Keramat', 'KMP', 'Gudang Interport']
   }
+];
+const LAPORAN_IT_SUPPORT_STAFF = [
+  { email: 'deri@agrinas.co.id', shortName: 'Deri', fullName: 'Deri Saputra' },
+  { email: 'faisal@agrinas.co.id', shortName: 'Faisal', fullName: 'Rifaldi Faisal' },
+  { email: 'agung@agrinas.co.id', shortName: 'Agung', fullName: 'Agung Setiawan' },
+  { email: 'kaunen@agrinas.co.id', shortName: 'Kaunen', fullName: 'User Kaunen' }
 ];
 const KEBUN_USER_RESTRICTED_VIEWS = ['dashboard', 'kebun', 'jabatan', 'pengaturan'];
 const IT_ONLY_VIEWS = ['jabatan', 'pengaturan'];
@@ -231,8 +238,7 @@ const State = {
   network: [],
   kebun: [],
   jabatan: [],
-  kendaraan: [],
-  kehadiran: [],
+  laporan_it: [],
   activityLogs: [],
   hardwareLoaded: false,
   networkLoaded: false,
@@ -244,8 +250,7 @@ const Raw = {
   karyawan: [],
   hardware: [],
   network: [],
-  kendaraan: [],
-  kehadiran: [],
+  laporan_it: [],
   kebun: [],
   jabatan: []
 };
@@ -267,10 +272,15 @@ const App = {
   auditLocationListOpen: false,
   auditReportTab: 'assets',
   jabatanSearchQuery: '',
+  laporanItSearchQuery: '',
+  laporanItMonthFilter: '',
+  laporanItYearFilter: '',
+  laporanItTypeFilter: 'all',
+  laporanItLocationFilter: 'all',
+  laporanItStatusFilter: 'all',
   itUnitPrompted: false,
   expandedInventoryEmployeeIds: new Set(),
   expandedHardwareIds: new Set(),
-  attendanceDateFilter: '',
   globalKeyword: '',
   expandedKaryawanIds: new Set(),
   dateRefreshTimer: null,
@@ -283,6 +293,7 @@ const App = {
   pendingExcelImport: null,
 
   init() {
+    this.resetLaporanItPeriodToCurrentMonth();
     this.updateHeaderDate();
     this.loadAuditSignatureSettings();
     if (!this.dateRefreshTimer) {
@@ -370,11 +381,16 @@ const App = {
 
   async logout() {
     if (confirm('Apakah Anda yakin ingin keluar dari sistem inventaris?')) {
-      await signOut(auth);
-      document.getElementById('user-dropdown').classList.remove('show');
-      document.getElementById('form-login').reset();
-      const loginCard = document.getElementById('login-card');
-      if (loginCard) loginCard.classList.remove('show-info');
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.warn('Sesi lokal dibersihkan saat logout:', err);
+      } finally {
+        document.getElementById('user-dropdown').classList.remove('show');
+        document.getElementById('form-login').reset();
+        const loginCard = document.getElementById('login-card');
+        if (loginCard) loginCard.classList.remove('show-info');
+      }
     }
   },
 
@@ -548,6 +564,45 @@ const App = {
     return assigned.includes(itemLokasi.toLowerCase());
   },
 
+  isLaporanItCreatedByUser(item, user = State.user) {
+    if (!item || !user || !user.email) return false;
+    const email = String(user.email || '').trim().toLowerCase();
+    if (!email) return false;
+    const petugasEmail = String(item.petugas_email || '').trim().toLowerCase();
+    const createdByEmail = String(item.created_by_email || '').trim().toLowerCase();
+    if (petugasEmail && petugasEmail === email) return true;
+    if (createdByEmail && createdByEmail === email) return true;
+    const petugasText = String(item.petugas || '').trim().toLowerCase();
+    if (petugasText && petugasText.includes(email)) return true;
+
+    const belongsToOtherStaffEmail = Boolean(
+      (petugasEmail && LAPORAN_IT_SUPPORT_STAFF.some(s => s.email.toLowerCase() === petugasEmail && s.email.toLowerCase() !== email)) ||
+      (createdByEmail && LAPORAN_IT_SUPPORT_STAFF.some(s => s.email.toLowerCase() === createdByEmail && s.email.toLowerCase() !== email))
+    );
+    if (!belongsToOtherStaffEmail && petugasText) {
+      const staff = LAPORAN_IT_SUPPORT_STAFF.find(s => s.email.toLowerCase() === email);
+      if (staff) {
+        const fullLower = staff.fullName.toLowerCase();
+        const shortEscaped = staff.shortName.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (petugasText === fullLower || new RegExp(`(^|[^a-z0-9])${shortEscaped}($|[^a-z0-9])`, 'i').test(petugasText)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  },
+
+  canMutateLaporanItItem(item = null, user = State.user) {
+    if (this.canManageData(user)) return true;
+    if (!this.isUnitEditor(user)) return false;
+    if (!item) return true;
+    if (this.isLaporanItCreatedByUser(item, user)) return true;
+    const itemLokasi = this.normalizeLocationName(item.lokasi);
+    if (!itemLokasi) return false;
+    const assigned = this.getAssignedKebuns(user).map(u => this.normalizeLocationName(u).toLowerCase());
+    return assigned.includes(itemLokasi.toLowerCase());
+  },
+
   getUserRole(user = State.user) {
     if (!user || !user.email) return '';
     const email = user.email.trim().toLowerCase();
@@ -585,10 +640,6 @@ const App = {
       return this.getDynamicPksUnits();
     }
     return [];
-  },
-
-  getAssignedKebun(user = State.user) {
-    return this.getAssignedKebuns(user).join(', ');
   },
 
   resolveAllowedView(viewId) {
@@ -740,8 +791,7 @@ const App = {
       State.karyawan = Raw.karyawan;
       State.hardware = Raw.hardware;
       State.network = Raw.network;
-      State.kendaraan = Raw.kendaraan;
-      State.kehadiran = Raw.kehadiran;
+      State.laporan_it = Raw.laporan_it;
       State.kebun = Raw.kebun;
       return;
     }
@@ -755,7 +805,6 @@ const App = {
 
     const employees = Raw.karyawan.filter(item => unitSet.has(normLoc(item.lokasi)));
     const names = new Set(employees.map(item => norm(item.nama)));
-    const ids = new Set(employees.map(item => item.id));
     State.karyawan = employees;
     State.hardware = Raw.hardware.filter(item => {
       const loc = normLoc(item.lokasi);
@@ -763,11 +812,13 @@ const App = {
       return names.has(norm(item.pemegang));
     });
     State.network = Raw.network.filter(item => matchesAnyUnitText(item.lokasi));
-    State.kendaraan = Raw.kendaraan.filter(item =>
-      names.has(norm(item.pemegang)) || unitSet.has(normLoc(item.lokasi))
-    );
-    State.kehadiran = Raw.kehadiran.filter(item =>
-      ids.has(item.karyawan_id) || names.has(norm(item.nama_karyawan)) || unitSet.has(normLoc(item.lokasi))
+    const editorFullUnitSet = this.isUnitEditor()
+      ? new Set(this.getAssignedKebuns().map(normLoc))
+      : unitSet;
+    State.laporan_it = Raw.laporan_it.filter(item =>
+      unitSet.has(normLoc(item.lokasi)) ||
+      (!State.selectedUserUnit && editorFullUnitSet.has(normLoc(item.lokasi))) ||
+      this.isLaporanItCreatedByUser(item, State.user)
     );
     State.kebun = State.assignedKebuns.length > 0
       ? Raw.kebun.filter(item => unitSet.has(normLoc(item.nama_kebun)))
@@ -1174,11 +1225,7 @@ const App = {
     if (this._syncingKebunCollection) return;
     this._syncingKebunCollection = true;
     try {
-      const kebunScopeList = State.assignedKebuns.slice(0, 30);
-      const target = kebunScopeList.length > 0
-        ? query(collection(db, 'kebun'), where('nama_kebun', 'in', kebunScopeList))
-        : collection(db, 'kebun');
-      const snap = await getDocs(target);
+      const snap = await getDocs(collection(db, 'kebun'));
       Raw.kebun = snap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_kebun || '').localeCompare(String(b.nama_kebun || ''), 'id', { numeric: true }));
@@ -1267,6 +1314,7 @@ const App = {
     await setDoc(doc(db, 'settings', 'roles'), { kebunUsers: normalized }, { merge: true });
     State.kebunUsers = normalized;
     this.renderKebunUserList();
+    this.populateLaporanItLocationFilter();
   },
 
   async addKebunUser(e) {
@@ -1420,7 +1468,7 @@ const App = {
   },
 
   // --- SEED DATA MASTER AWAL (HANYA KEBUN & JABATAN, HEMAT KUOTA DARI SNAPSHOT PERTAMA) ---
-  // Koleksi operasional (karyawan, hardware, network, kendaraan, kehadiran) TIDAK di-auto-seed
+  // Koleksi operasional (karyawan, hardware, network, laporan_it) TIDAK di-auto-seed
   // agar data uji coba yang sudah dihapus tidak muncul kembali saat refresh.
   async seedMissingKebunFromSnapshot(docSnaps) {
     if (this._kebunSeedChecked || !this.canManageData()) return;
@@ -1461,71 +1509,6 @@ const App = {
     } catch (err) {
       this._jabatanSeedChecked = false;
       console.error('Gagal menyinkronkan seed Master Jabatan:', err);
-    }
-  },
-
-  // --- PREVIEW & MIGRASI MANUAL FIELD LOKASI (KHUSUS ADMIN, AMAN & IDEMPOTEN) ---
-  buildLocationMigrationPlan() {
-    const norm = v => String(v || '').trim().toLowerCase();
-    const empByName = new Map(Raw.karyawan.map(k => [norm(k.nama), String(k.lokasi || '').trim()]));
-    const empById = new Map(Raw.karyawan.map(k => [k.id, String(k.lokasi || '').trim()]));
-
-    const updates = [];
-    Raw.hardware.forEach(item => {
-      if (!String(item.lokasi || '').trim() && item.pemegang) {
-        const loc = empByName.get(norm(item.pemegang));
-        if (loc) updates.push({ collection: 'hardware', id: item.id, label: item.kode || item.id, sumber: item.pemegang, lokasiBaru: loc });
-      }
-    });
-    Raw.kendaraan.forEach(item => {
-      if (!String(item.lokasi || '').trim() && item.pemegang) {
-        const loc = empByName.get(norm(item.pemegang));
-        if (loc) updates.push({ collection: 'kendaraan', id: item.id, label: item.no_polisi || item.id, sumber: item.pemegang, lokasiBaru: loc });
-      }
-    });
-    Raw.kehadiran.forEach(item => {
-      if (!String(item.lokasi || '').trim()) {
-        const loc = empById.get(item.karyawan_id) || empByName.get(norm(item.nama_karyawan));
-        if (loc) updates.push({ collection: 'kehadiran', id: item.id, label: `${item.nama_karyawan || '-'} (${item.tanggal || '-'})`, sumber: item.karyawan_id || item.nama_karyawan, lokasiBaru: loc });
-      }
-    });
-    return updates;
-  },
-
-  previewMigrateLocations() {
-    if (!this.requireAdmin()) return [];
-    const plan = this.buildLocationMigrationPlan();
-    if (plan.length === 0) {
-      console.info('[Preview Migrasi] Tidak ada dokumen yang perlu diperbarui. Semua field lokasi sudah lengkap.');
-      return [];
-    }
-    console.info(`[Preview Migrasi] Ditemukan ${plan.length} dokumen yang akan diisi field lokasi (BELUM ada perubahan ke database):`);
-    console.table(plan);
-    return plan;
-  },
-
-  async runMigrateLocations() {
-    if (!this.requireAdmin()) return;
-    if (this._migratingLocations) return;
-    const plan = this.buildLocationMigrationPlan();
-    if (plan.length === 0) {
-      this.showToast('Semua dokumen sudah memiliki field lokasi.', 'success');
-      return;
-    }
-    if (!confirm(`Jalankan migrasi field lokasi untuk ${plan.length} dokumen? Data lain tidak akan diubah.`)) return;
-    this._migratingLocations = true;
-    try {
-      for (const u of plan) {
-        await updateDoc(doc(db, u.collection, u.id), { lokasi: u.lokasiBaru });
-      }
-      await this.logActivity('Migrasi', 'data', `Mengisi field lokasi pada ${plan.length} dokumen lama`);
-      console.info(`[Migrasi Selesai] ${plan.length} dokumen berhasil diperbarui.`);
-      this.showToast(`Migrasi lokasi selesai: ${plan.length} dokumen diperbarui.`);
-    } catch (err) {
-      console.error('Gagal migrasi field lokasi:', err);
-      this.showToast('Gagal migrasi field lokasi: ' + getUserFacingError(err), 'error');
-    } finally {
-      this._migratingLocations = false;
     }
   },
 
@@ -1588,6 +1571,8 @@ const App = {
       this.renderAdminEmailList();
       this.renderEditEmailList();
       this.renderKebunUserList();
+      this.populateLaporanItLocationFilter();
+      if (this.currentView === 'laporan-it') this.renderLaporanItTable();
       if (State.user) {
         if (this.hasAuthorizedAccess(State.user)) this.updateRoleUI(State.user);
         else await this.denyUnauthorizedUser();
@@ -1643,30 +1628,34 @@ const App = {
       console.error('Gagal menyinkronkan data network:', error);
     });
 
-    const unsubKendaraan = listenSnapshot(scopedQuery('kendaraan'), (snapshot) => {
-      Raw.kendaraan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    const unsubLaporanIt = listenSnapshot(collection(db, 'laporan_it'), (snapshot) => {
+      Raw.laporan_it = snapshot.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => {
+          const da = String(a.tanggal || '');
+          const dbDate = String(b.tanggal || '');
+          if (da !== dbDate) return dbDate.localeCompare(da);
+          return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+        });
       this.applyDataScope();
       this.renderCurrentView();
+      if (this.currentView !== 'dashboard') this.renderDashboard();
       this.renderDataUpdateStamp();
     }, (error) => {
-      console.error('Gagal menyinkronkan data kendaraan:', error);
+      console.error('Gagal menyinkronkan data laporan kerja IT Support:', error);
     });
 
-    const unsubKehadiran = listenSnapshot(scopedQuery('kehadiran'), (snapshot) => {
-      Raw.kehadiran = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      this.applyDataScope();
-      this.renderCurrentView();
-      this.renderDataUpdateStamp();
-    }, (error) => {
-      console.error('Gagal menyinkronkan data kehadiran:', error);
-    });
-
-    const unsubKebun = listenSnapshot(scopedQuery('kebun', 'nama_kebun'), (snapshot) => {
+    const unsubKebun = listenSnapshot(collection(db, 'kebun'), (snapshot) => {
       Raw.kebun = snapshot.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_kebun || '').localeCompare(String(b.nama_kebun || ''), 'id', { numeric: true }));
       this.applyDataScope();
       this.populateKebunUserSelect();
+      const modalLaporan = document.getElementById('modal-laporan-it');
+      if (modalLaporan && modalLaporan.classList.contains('active')) {
+        const lokasiSelect = document.getElementById('laporan-it-lokasi');
+        this.populateLaporanItLokasiDropdown(lokasiSelect ? lokasiSelect.value : '');
+      }
       this.renderCurrentView();
       this.renderDataUpdateStamp();
       this.seedMissingKebunFromSnapshot(snapshot.docs);
@@ -1705,8 +1694,7 @@ const App = {
       unsubKaryawan,
       unsubHardware,
       unsubNetwork,
-      unsubKendaraan,
-      unsubKehadiran,
+      unsubLaporanIt,
       unsubKebun,
       unsubJabatan,
       unsubActivityLogs
@@ -1755,8 +1743,7 @@ const App = {
     Raw.karyawan = [];
     Raw.hardware = [];
     Raw.network = [];
-    Raw.kendaraan = [];
-    Raw.kehadiran = [];
+    Raw.laporan_it = [];
     Raw.kebun = [];
     Raw.jabatan = [];
     if (!options.keepAccess) {
@@ -1786,6 +1773,10 @@ const App = {
       this.inventoryCategoryFilter = 'all';
       this.auditLocationFilter = 'all';
       this.auditLocationListOpen = false;
+      this.laporanItTypeFilter = 'all';
+      this.laporanItLocationFilter = 'all';
+      this.laporanItStatusFilter = 'all';
+      this.resetLaporanItPeriodToCurrentMonth();
       document.body.classList.remove('role-user-kebun', 'role-unit-editor', 'role-non-it');
       this.updateHeaderUnitIndicator(false);
       this.closeModal('modal-select-unit');
@@ -1793,8 +1784,7 @@ const App = {
     State.karyawan = [];
     State.hardware = [];
     State.network = [];
-    State.kendaraan = [];
-    State.kehadiran = [];
+    State.laporan_it = [];
     State.kebun = [];
     State.jabatan = [];
     State.activityLogs = [];
@@ -1811,6 +1801,9 @@ const App = {
     this.jabatanSearchQuery = '';
     const jabatanSearchInput = document.getElementById('jabatan-search-input');
     if (jabatanSearchInput) jabatanSearchInput.value = '';
+    this.laporanItSearchQuery = '';
+    const laporanItSearchInput = document.getElementById('laporan-it-search-input');
+    if (laporanItSearchInput) laporanItSearchInput.value = '';
     this.expandedInventoryEmployeeIds.clear();
     this.clearGlobalSearch();
     this.expandedHardwareIds.clear();
@@ -1858,9 +1851,8 @@ const App = {
       jabatan: { main: 'Master Jabatan', sub: 'DAFTAR JABATAN & LEVEL AKSES SISTEM' },
       inventaris: { main: 'Data Inventaris', sub: 'REKAP BARANG & PEMEGANG INVENTARIS' },
       network: { main: 'Network & Server', sub: 'INFRASTRUKTUR JARINGAN & SERVER' },
-      kendaraan: { main: 'Kendaraan Operasional', sub: 'INVENTARIS DAN STATUS KENDARAAN' },
-      kehadiran: { main: 'Data Kehadiran', sub: 'CATATAN KEHADIRAN KARYAWAN' },
-      audit: { main: 'Laporan Audit', sub: 'REKAPITULASI FISIK & CETAK BERITA ACARA' },
+      'laporan-it': { main: 'Laporan Kerja IT Support', sub: 'REKAP PEKERJAAN HARIAN & BULANAN TEKNISI IT' },
+      audit: { main: 'Laporan Inventaris', sub: 'REKAPITULASI ASET IT & CETAK LAPORAN INVENTARIS' },
       pengaturan: { main: 'Pengaturan Sistem', sub: 'PROFIL AKUN & PENGATURAN SISTEM' }
     };
 
@@ -1881,8 +1873,7 @@ const App = {
       case 'jabatan': this.renderJabatanTable(); break;
       case 'inventaris': this.renderDataInventarisTable(); break;
       case 'network': this.renderNetworkTable(); break;
-      case 'kendaraan': this.renderKendaraanTable(); break;
-      case 'kehadiran': this.renderKehadiranTable(); break;
+      case 'laporan-it': this.renderLaporanItTable(); break;
       case 'audit': this.renderAuditReport(); break;
       case 'pengaturan': this.renderSettingsView(); break;
     }
@@ -1896,15 +1887,14 @@ const App = {
     this.renderJabatanTable();
     this.renderDataInventarisTable();
     this.renderNetworkTable();
-    this.renderKendaraanTable();
-    this.renderKehadiranTable();
+    this.renderLaporanItTable();
     this.renderAuditReport();
     this.renderDataUpdateStamp();
   },
 
   // --- DASHBOARD RENDERER ---
   renderDashboard() {
-    const { karyawan, hardware, network, kendaraan, kehadiran } = State;
+    const { karyawan, hardware, network, laporan_it } = State;
 
     let servisCount = 0;
     hardware.forEach(h => {
@@ -1920,12 +1910,17 @@ const App = {
     const statServis = document.getElementById('stat-servis');
     statServis.textContent = servisCount;
     statServis.classList.toggle('has-alert', servisCount > 0);
-    const today = this.getTodayDate();
-    const todayAttendance = kehadiran.filter(item => item.tanggal === today);
-    const presentCount = todayAttendance.filter(item => item.status === 'Hadir').length;
-    const absentCount = todayAttendance.filter(item => item.status === 'Tidak Masuk / Alpa').length;
-    document.getElementById('stat-kendaraan').textContent = kendaraan.length;
-    document.getElementById('stat-kehadiran').textContent = `${presentCount} / ${absentCount}`;
+
+    const currentYm = this.getTodayDate().slice(0, 7);
+    const monthReportCount = laporan_it.filter(item => String(item.tanggal || '').slice(0, 7) === currentYm).length;
+    const onProgressCount = laporan_it.filter(item => String(item.status || '').trim().toLowerCase() === 'on progress').length;
+    const statLaporanMonth = document.getElementById('stat-laporan-bulan-ini');
+    if (statLaporanMonth) statLaporanMonth.textContent = monthReportCount;
+    const statLaporanProgress = document.getElementById('stat-laporan-progress');
+    if (statLaporanProgress) {
+      statLaporanProgress.textContent = onProgressCount;
+      statLaporanProgress.classList.toggle('has-alert', onProgressCount > 0);
+    }
 
     const recentTbody = document.getElementById('dashboard-recent-hardware');
     const keyword = (this.globalKeyword || '').toLowerCase().trim();
@@ -2004,7 +1999,7 @@ const App = {
             </svg>
             <span>PT Agrinas Palma Nusantara CRO 6</span>
           </div>
-          <div class="item-time">Audit Tagging Aset IT Siap Dicetak.</div>
+          <div class="item-time">Laporan Inventaris Aset IT Siap Dicetak.</div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="app.navigateTo('audit')">Laporan</button>
       </div>
@@ -2014,8 +2009,7 @@ const App = {
       karyawan: 'Karyawan',
       hardware: 'Hardware',
       network: 'Network & Server',
-      kendaraan: 'Kendaraan',
-      kehadiran: 'Kehadiran',
+      laporan_it: 'Laporan Kerja IT',
       kebun: 'Kebun',
       jabatan: 'Jabatan'
     };
@@ -2297,20 +2291,6 @@ const App = {
               });
             } catch (cascadeErr) {
               console.warn('Lewati sinkronisasi nama pemegang hardware:', hw.id, cascadeErr);
-            }
-          }
-
-          const affectedVehicles = State.kendaraan.filter(vehicle =>
-            String(vehicle.pemegang || '').trim().toLowerCase() === oldNamaLower && canCascadeDoc(vehicle)
-          );
-          for (const vehicle of affectedVehicles) {
-            try {
-              await updateDoc(doc(db, 'kendaraan', vehicle.id), {
-                pemegang: payload.nama,
-                updatedAt: serverTimestamp()
-              });
-            } catch (cascadeErr) {
-              console.warn('Lewati sinkronisasi nama pemegang kendaraan:', vehicle.id, cascadeErr);
             }
           }
         }
@@ -2640,10 +2620,6 @@ const App = {
     return match ? String(match.nama_kebun).trim().replace(/\s+/g, ' ') : location;
   },
 
-  normalizeLocation(loc) {
-    return this.normalizeLocationName(loc);
-  },
-
   getDynamicMasterKebunLocations() {
     const liveSource = Raw.kebun.length ? Raw.kebun : State.kebun;
     const source = liveSource.length ? [...liveSource] : [...DEFAULT_KEBUN];
@@ -2838,7 +2814,7 @@ const App = {
     }
 
     // 1. Update seluruh data operasional di Appwrite memakai writeBatch (aman untuk jumlah dokumen banyak)
-    const operationalCollections = ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran'];
+    const operationalCollections = ['karyawan', 'hardware', 'network', 'laporan_it'].filter(col => isTableConfigured(col));
     const refsToUpdate = [];
     const seenPaths = new Set();
 
@@ -3559,10 +3535,6 @@ const App = {
   renderInventoryLocationTabs() {
     const container = document.getElementById('inventory-location-tabs');
     if (!container) return;
-    const label = document.getElementById('inventory-location-label');
-    if (label) {
-      label.hidden = State.assignedKebuns.length > 0;
-    }
     if (State.assignedKebuns.length === 1) {
       container.classList.remove('is-open');
       const lockedName = this.normalizeLocationName(State.assignedKebuns[0]);
@@ -4258,289 +4230,655 @@ const App = {
     this.navigateTo('hardware');
   },
 
-  // --- CRUD: KENDARAAN OPERASIONAL ---
-  populateKendaraanPemegangDropdown(selectedPemegang = '') {
-    const select = document.getElementById('kendaraan-pemegang');
-    let options = '<option value="">Pilih karyawan...</option>';
-    options += State.karyawan.map(k => `
-      <option value="${this.escape(k.nama)}" ${k.nama === selectedPemegang ? 'selected' : ''}>
-        ${this.escape(k.nama)} (${this.escape(k.nik)})
-      </option>
-    `).join('');
-    if (selectedPemegang && !State.karyawan.some(k => k.nama === selectedPemegang)) {
-      options += `<option value="${this.escape(selectedPemegang)}" selected>${this.escape(selectedPemegang)}</option>`;
-    }
-    select.innerHTML = options;
+  // --- CRUD & REKAP BULANAN: LAPORAN KERJA IT SUPPORT ---
+  resetLaporanItPeriodToCurrentMonth() {
+    const today = this.getTodayDate();
+    this.laporanItYearFilter = today.slice(0, 4);
+    this.laporanItMonthFilter = today.slice(5, 7);
   },
 
-  renderKendaraanTable() {
-    const tbody = document.getElementById('table-kendaraan-body');
-    const keyword = this.globalKeyword.toLowerCase().trim();
-    const filtered = State.kendaraan.filter(item =>
-      [item.no_polisi, item.jenis, item.merk_tipe, item.tahun, item.pemegang, item.jatuh_tempo_stnk, item.kondisi]
-        .some(value => String(value || '').toLowerCase().includes(keyword))
-    );
-
-    document.getElementById('showing-kendaraan').textContent =
-      `Menampilkan ${filtered.length} dari ${State.kendaraan.length} kendaraan`;
-
-    if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada data kendaraan yang cocok.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = filtered.map(item => `
-      <tr>
-        <td><span class="asset-tag">${this.escape(item.no_polisi)}</span></td>
-        <td>${this.escape(item.jenis)}</td>
-        <td><strong>${this.escape(item.merk_tipe)}</strong></td>
-        <td>${this.escape(item.tahun)}</td>
-        <td>${this.escape(item.pemegang)}</td>
-        <td>${this.formatDate(item.jatuh_tempo_stnk) || '-'}</td>
-        <td>${this.getVehicleConditionBadge(item.kondisi)}</td>
-        <td style="text-align: center;">
-          <div class="action-buttons" style="justify-content: center;">
-            <button type="button" class="btn-icon edit" title="Edit Kendaraan" aria-label="Edit ${this.escape(item.no_polisi)}" data-kendaraan-action="edit" data-id="${this.escape(item.id)}">${this.actionIcon('edit')}</button>
-            <button type="button" class="btn-icon delete" title="Hapus Kendaraan" aria-label="Hapus ${this.escape(item.no_polisi)}" data-kendaraan-action="delete" data-id="${this.escape(item.id)}">${this.actionIcon('delete')}</button>
-          </div>
-        </td>
-      </tr>
-    `).join('');
+  openCurrentMonthLaporanIt() {
+    this.resetLaporanItPeriodToCurrentMonth();
+    this.laporanItStatusFilter = 'all';
+    const statusSelect = document.getElementById('laporan-it-status-filter');
+    if (statusSelect) statusSelect.value = 'all';
+    this.navigateTo('laporan-it');
   },
 
-  openKendaraanModal(kendaraan = null) {
-    if (!this.requireOperationalMutate()) return;
-    const form = document.getElementById('form-kendaraan');
-    form.reset();
-    this.populateKendaraanPemegangDropdown(kendaraan ? kendaraan.pemegang : '');
-    document.getElementById('modal-kendaraan-title').textContent = kendaraan
-      ? 'Edit Kendaraan'
-      : 'Tambah Kendaraan';
-    document.getElementById('kendaraan-id').value = kendaraan ? kendaraan.id : '';
-    document.getElementById('kendaraan-no-polisi').value = kendaraan ? kendaraan.no_polisi || '' : '';
-    document.getElementById('kendaraan-jenis').value = kendaraan ? kendaraan.jenis || '' : '';
-    document.getElementById('kendaraan-merk-tipe').value = kendaraan ? kendaraan.merk_tipe || '' : '';
-    document.getElementById('kendaraan-tahun').value = kendaraan ? kendaraan.tahun || '' : new Date().getFullYear();
-    document.getElementById('kendaraan-jatuh-tempo').value = kendaraan ? kendaraan.jatuh_tempo_stnk || '' : '';
-    document.getElementById('kendaraan-kondisi').value = kendaraan ? kendaraan.kondisi || 'Baik / Siap Pakai' : 'Baik / Siap Pakai';
-    this.openModal('modal-kendaraan');
+  openOnProgressLaporanIt() {
+    this.laporanItMonthFilter = 'all';
+    this.laporanItYearFilter = 'all';
+    this.laporanItStatusFilter = 'On Progress';
+    const monthSelect = document.getElementById('laporan-it-month-filter');
+    const yearSelect = document.getElementById('laporan-it-year-filter');
+    const statusSelect = document.getElementById('laporan-it-status-filter');
+    if (monthSelect) monthSelect.value = 'all';
+    if (yearSelect) yearSelect.value = 'all';
+    if (statusSelect) statusSelect.value = 'On Progress';
+    this.navigateTo('laporan-it');
   },
 
-  async saveKendaraan(e) {
-    e.preventDefault();
-    if (!this.requireOperationalMutate()) return;
-    const id = document.getElementById('kendaraan-id').value;
-    const pemegangKendaraan = document.getElementById('kendaraan-pemegang').value;
-    if (!pemegangKendaraan) {
-      this.showToast('Pemegang / Penanggung Jawab kendaraan wajib dipilih.', 'warning');
-      return;
+  getCurrentTechnicianLabel(user = State.user) {
+    if (!user) return '';
+    const email = String(user.email || '').trim().toLowerCase();
+    const mapped = USER_PROFILE_BY_EMAIL[email];
+    const headerName = document.getElementById('header-user-name')?.textContent?.trim() || '';
+    const name = (user.displayName && user.displayName.trim()) ||
+      (mapped && mapped.name) ||
+      headerName;
+    if (name && email && name.toLowerCase() !== email) {
+      return `${name} (${email})`;
     }
-    const existingKendaraan = id ? State.kendaraan.find(item => item.id === id) : null;
-    const empKendaraan = State.karyawan.find(k =>
-      String(k.nama || '').trim().toLowerCase() === String(pemegangKendaraan || '').trim().toLowerCase()
+    return name || email || 'Teknisi IT';
+  },
+
+  populateLaporanItLokasiDropdown(selectedLokasi = '') {
+    const select = document.getElementById('laporan-it-lokasi');
+    if (!select) return;
+    const locations = this.getDynamicMasterKebunLocations();
+    const normalizedSelected = this.normalizeLocationName(String(selectedLokasi || '').trim());
+    select.innerHTML = this.buildGroupedLocationOptionsHtml(
+      locations,
+      '<option value="">Pilih Lokasi / Unit...</option>',
+      normalizedSelected,
+      true
     );
-    const fallbackLokasi = existingKendaraan && existingKendaraan.lokasi
-      ? existingKendaraan.lokasi
-      : (this.isUnitEditor()
-          ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
-          : (this.isITUser() && State.itSelectedUnit ? State.itSelectedUnit : ''));
-    const lokasiKendaraan = this.normalizeLocationName(
-      (empKendaraan && empKendaraan.lokasi) || fallbackLokasi
+    if (normalizedSelected) {
+      const matchedOpt = Array.from(select.options).find(
+        opt => opt.value.toLowerCase() === normalizedSelected.toLowerCase()
+      );
+      select.value = matchedOpt ? matchedOpt.value : normalizedSelected;
+    } else {
+      select.value = '';
+    }
+  },
+
+  populateLaporanItYearFilter() {
+    const select = document.getElementById('laporan-it-year-filter');
+    if (!select) return;
+    const currentYear = Number(this.getTodayDate().slice(0, 4)) || new Date().getFullYear();
+    const startYear = 2025;
+    const endYear = Math.max(startYear, currentYear) + 1;
+    const yearsSet = new Set();
+    for (let yr = startYear; yr <= endYear; yr++) {
+      yearsSet.add(String(yr));
+    }
+    const allLaporan = Raw.laporan_it.length ? Raw.laporan_it : State.laporan_it;
+    allLaporan.forEach(item => {
+      const y = String(item && item.tanggal || '').slice(0, 4);
+      if (/^\d{4}$/.test(y)) yearsSet.add(y);
+    });
+    const sortedYears = [...yearsSet].sort((a, b) => Number(b) - Number(a));
+    if (this.laporanItYearFilter !== 'all' && !yearsSet.has(this.laporanItYearFilter)) {
+      this.laporanItYearFilter = String(currentYear);
+    }
+    select.innerHTML = `<option value="all">Semua Tahun</option>` +
+      sortedYears.map(y => `<option value="${this.escape(y)}">${this.escape(y)}</option>`).join('');
+    select.value = this.laporanItYearFilter || String(currentYear);
+  },
+
+  getDynamicUnitsForItSupport(email) {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const configured = (State.kebunUsers && State.kebunUsers[normalizedEmail])
+      || DEFAULT_KEBUN_USERS[normalizedEmail]
+      || [];
+    return this.normalizeKebunList(configured);
+  },
+
+  getLaporanItSupportStaffByKey(filterValue) {
+    const key = String(filterValue || '').trim().toLowerCase();
+    if (!key || key === 'all') return null;
+    return LAPORAN_IT_SUPPORT_STAFF.find(staff =>
+      staff.email.toLowerCase() === key || staff.shortName.toLowerCase() === key
+    ) || null;
+  },
+
+  isLaporanItBySupportStaff(item, staff) {
+    if (!item || !staff) return false;
+    const staffEmail = staff.email.toLowerCase();
+    const itemEmail = String(item.petugas_email || '').trim().toLowerCase();
+    const createdByEmail = String(item.created_by_email || '').trim().toLowerCase();
+    if (itemEmail === staffEmail || createdByEmail === staffEmail) return true;
+
+    const belongsToOtherStaffEmail = Boolean(
+      (itemEmail && LAPORAN_IT_SUPPORT_STAFF.some(s => s.email.toLowerCase() === itemEmail && s.email.toLowerCase() !== staffEmail)) ||
+      (createdByEmail && LAPORAN_IT_SUPPORT_STAFF.some(s => s.email.toLowerCase() === createdByEmail && s.email.toLowerCase() !== staffEmail))
     );
-    if (!this.validateUnitEditorLocation(lokasiKendaraan)) return;
-    const payload = {
-      no_polisi: document.getElementById('kendaraan-no-polisi').value.trim().toUpperCase(),
-      jenis: document.getElementById('kendaraan-jenis').value,
-      merk_tipe: document.getElementById('kendaraan-merk-tipe').value.trim(),
-      tahun: Number(document.getElementById('kendaraan-tahun').value) || new Date().getFullYear(),
-      pemegang: pemegangKendaraan,
-      lokasi: lokasiKendaraan,
-      jatuh_tempo_stnk: document.getElementById('kendaraan-jatuh-tempo').value,
-      kondisi: document.getElementById('kendaraan-kondisi').value,
-      updatedAt: serverTimestamp()
+    if (belongsToOtherStaffEmail) return false;
+
+    const itemPetugas = String(item.petugas || '').trim().toLowerCase();
+    if (!itemPetugas) return false;
+    if (itemPetugas.includes(staffEmail)) return true;
+    const shortNameEscaped = staff.shortName.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^a-z0-9])${shortNameEscaped}($|[^a-z0-9])`, 'i').test(itemPetugas);
+  },
+
+  matchesLaporanItSupportFilter(item, filterValue) {
+    const staff = this.getLaporanItSupportStaffByKey(filterValue);
+    if (!staff) return true;
+
+    if (this.isLaporanItBySupportStaff(item, staff)) return true;
+
+    const createdByOtherSupportStaff = LAPORAN_IT_SUPPORT_STAFF.some(other =>
+      other.email.toLowerCase() !== staff.email.toLowerCase() &&
+      this.isLaporanItBySupportStaff(item, other)
+    );
+    if (createdByOtherSupportStaff) return false;
+
+    const dynamicUnits = this.getDynamicUnitsForItSupport(staff.email);
+    const unitSet = new Set(dynamicUnits.map(u => this.normalizeLocationName(u).toLowerCase()).filter(Boolean));
+    const itemLokasi = this.normalizeLocationName(item && item.lokasi).toLowerCase();
+    return Boolean(itemLokasi && unitSet.has(itemLokasi));
+  },
+
+  populateLaporanItLocationFilter() {
+    const select = document.getElementById('laporan-it-location-filter');
+    if (!select) return;
+
+    const validStaff = this.getLaporanItSupportStaffByKey(this.laporanItLocationFilter);
+    this.laporanItLocationFilter = validStaff ? validStaff.email : 'all';
+
+    const optionsHtml = [
+      '<option value="all">Semua IT Support</option>',
+      ...LAPORAN_IT_SUPPORT_STAFF.map(staff => {
+        const units = this.getDynamicUnitsForItSupport(staff.email);
+        const unitLabel = units.length > 0 ? units.join(', ') : staff.email;
+        const label = `${staff.shortName} (${unitLabel})`;
+        return `<option value="${this.escape(staff.email)}">${this.escape(label)}</option>`;
+      })
+    ].join('');
+
+    select.innerHTML = optionsHtml;
+    select.value = this.laporanItLocationFilter;
+  },
+
+  getLaporanItPeriodLabel() {
+    const monthNames = {
+      '01': 'Januari', '02': 'Februari', '03': 'Maret', '04': 'April',
+      '05': 'Mei', '06': 'Juni', '07': 'Juli', '08': 'Agustus',
+      '09': 'September', '10': 'Oktober', '11': 'November', '12': 'Desember'
     };
+    const m = this.laporanItMonthFilter;
+    const y = this.laporanItYearFilter;
+    if (m === 'all' && (!y || y === 'all')) return 'Semua Periode';
+    if (m === 'all') return `Tahun ${y}`;
+    const mName = monthNames[m] || m;
+    if (!y || y === 'all') return `Bulan ${mName} (Semua Tahun)`;
+    return `${mName} ${y}`;
+  },
 
-    try {
-      if (id) await updateDoc(doc(db, 'kendaraan', id), payload);
-      else await addDoc(collection(db, 'kendaraan'), payload);
-      await this.logActivity(id ? 'Edit' : 'Tambah', 'kendaraan', `${payload.no_polisi} - ${payload.merk_tipe}`);
-      this.closeModal('modal-kendaraan');
-      this.showToast(id ? 'Data kendaraan berhasil diperbarui.' : 'Data kendaraan berhasil disimpan.');
-    } catch (err) {
-      this.showToast('Gagal menyimpan data kendaraan: ' + getUserFacingError(err), 'error');
+  getLaporanItScopeLabel() {
+    const staff = this.getLaporanItSupportStaffByKey(this.laporanItLocationFilter);
+    if (staff) {
+      const units = this.getDynamicUnitsForItSupport(staff.email);
+      return units.length > 0
+        ? `IT Support ${staff.shortName} (${units.join(', ')})`
+        : `IT Support ${staff.shortName} (${staff.email})`;
+    }
+    if (State.selectedUserUnit) return `Unit ${State.selectedUserUnit}`;
+    if (this.isITUser() && State.itSelectedUnit) return `Semua IT Support (${State.itSelectedUnit})`;
+    if (State.assignedKebuns.length === 1) return `Unit ${State.assignedKebuns[0]}`;
+    if (State.assignedKebuns.length > 1) return `Semua Unit Saya (${State.assignedKebuns.join(', ')})`;
+    return 'Semua IT Support';
+  },
+
+  getLaporanItScopeFileSlug() {
+    const staff = this.getLaporanItSupportStaffByKey(this.laporanItLocationFilter);
+    if (staff) return `IT_Support_${staff.shortName}`;
+    if (State.selectedUserUnit) return State.selectedUserUnit.replace(/[^a-zA-Z0-9]+/g, '_');
+    if (this.isITUser() && State.itSelectedUnit) return State.itSelectedUnit.replace(/[^a-zA-Z0-9]+/g, '_');
+    if (State.assignedKebuns.length === 1) return State.assignedKebuns[0].replace(/[^a-zA-Z0-9]+/g, '_');
+    return 'Semua_IT_Support';
+  },
+
+  getFilteredLaporanItItems() {
+    const localSearch = (this.laporanItSearchQuery || '').trim().toLowerCase();
+    const globalSearch = (this.globalKeyword || '').trim().toLowerCase();
+    const monthFilter = this.laporanItMonthFilter || 'all';
+    const yearFilter = this.laporanItYearFilter || 'all';
+    const typeFilter = (this.laporanItTypeFilter || 'all').toLowerCase();
+    const statusFilter = (this.laporanItStatusFilter || 'all').toLowerCase();
+    const staffFilter = this.laporanItLocationFilter || 'all';
+
+    return State.laporan_it.filter(item => {
+      const tanggal = String(item.tanggal || '').trim();
+      const itemYear = tanggal.slice(0, 4);
+      const itemMonth = tanggal.slice(5, 7);
+      if (monthFilter !== 'all') {
+        if (itemMonth !== monthFilter) return false;
+        if (yearFilter !== 'all' && itemYear !== yearFilter) return false;
+      } else if (yearFilter !== 'all' && itemYear !== yearFilter) {
+        return false;
+      }
+
+      if (typeFilter !== 'all' && String(item.jenis_pekerjaan || '').trim().toLowerCase() !== typeFilter) {
+        return false;
+      }
+      if (statusFilter !== 'all' && String(item.status || '').trim().toLowerCase() !== statusFilter) {
+        return false;
+      }
+      if (!this.matchesLaporanItSupportFilter(item, staffFilter)) {
+        return false;
+      }
+
+      const haystack = [
+        item.tanggal,
+        this.normalizeLocationName(item.lokasi),
+        item.petugas,
+        item.petugas_email,
+        item.jenis_pekerjaan,
+        item.objek_pekerjaan,
+        item.sumber_request,
+        item.keluhan,
+        item.tindakan,
+        item.status,
+        item.keterangan_kendala
+      ].map(v => String(v || '').toLowerCase());
+
+      if (localSearch && !haystack.some(v => v.includes(localSearch))) return false;
+      if (globalSearch && !haystack.some(v => v.includes(globalSearch))) return false;
+      return true;
+    });
+  },
+
+  getLaporanItTypeBadge(jenis) {
+    const raw = String(jenis || '-').trim();
+    const key = raw.toLowerCase();
+    let cls = 'laporan-type-badge--adm';
+    if (key === 'hardware') cls = 'laporan-type-badge--hw';
+    else if (key === 'software') cls = 'laporan-type-badge--sw';
+    else if (key === 'network') cls = 'laporan-type-badge--net';
+    else if (key === 'administrasi') cls = 'laporan-type-badge--adm';
+    return `<span class="laporan-type-badge ${cls}">${this.escape(raw || '-')}</span>`;
+  },
+
+  getLaporanItStatusBadge(status) {
+    const raw = String(status || 'Selesai').trim();
+    const isProgress = raw.toLowerCase() === 'on progress';
+    const cls = isProgress ? 'laporan-status-badge--progress' : 'laporan-status-badge--done';
+    const label = isProgress ? 'On Progress' : 'Selesai';
+    return `<span class="laporan-status-badge ${cls}">${label}</span>`;
+  },
+
+  updateLaporanItKendalaUI(statusValue) {
+    const isProgress = String(statusValue || '').trim().toLowerCase() === 'on progress';
+    const group = document.getElementById('laporan-it-kendala-group');
+    const hint = document.getElementById('laporan-it-kendala-hint');
+    const textarea = document.getElementById('laporan-it-kendala');
+    if (group) group.classList.toggle('is-on-progress', isProgress);
+    if (hint) {
+      hint.textContent = isProgress
+        ? '(disorot: tuliskan alasan kendala / kebutuhan sparepart)'
+        : '(opsional jika selesai)';
+    }
+    if (textarea) {
+      textarea.required = isProgress;
     }
   },
 
-  editKendaraan(id) {
-    const item = State.kendaraan.find(kendaraan => kendaraan.id === id);
-    if (item) this.openKendaraanModal(item);
-  },
+  renderLaporanItTable() {
+    this.populateLaporanItYearFilter();
+    this.populateLaporanItLocationFilter();
+    const monthSelect = document.getElementById('laporan-it-month-filter');
+    if (monthSelect) monthSelect.value = this.laporanItMonthFilter || 'all';
+    const typeSelect = document.getElementById('laporan-it-type-filter');
+    if (typeSelect) typeSelect.value = this.laporanItTypeFilter || 'all';
+    const statusSelect = document.getElementById('laporan-it-status-filter');
+    if (statusSelect) statusSelect.value = this.laporanItStatusFilter || 'all';
 
-  async deleteKendaraan(id) {
-    if (!this.requireOperationalDelete()) return;
-    const item = State.kendaraan.find(kendaraan => kendaraan.id === id);
-    if (!item) {
-      this.showToast('Data kendaraan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
-      return;
-    }
-    if (!confirm(`Yakin ingin menghapus kendaraan [${item.no_polisi}]?`)) return;
-    try {
-      await deleteDoc(doc(db, 'kendaraan', id));
-      await this.logActivity('Hapus', 'kendaraan', `${item.no_polisi} - ${item.merk_tipe}`);
-      this.showToast('Data kendaraan berhasil dihapus.');
-    } catch (err) {
-      this.showToast('Gagal menghapus data kendaraan: ' + getUserFacingError(err), 'error');
-    }
-  },
+    const tbody = document.getElementById('table-laporan-it-body');
+    if (!tbody) return;
 
-  // --- CRUD: DATA KEHADIRAN ---
-  populateKehadiranKaryawanDropdown(selectedId = '', selectedName = '', selectedNik = '') {
-    const select = document.getElementById('kehadiran-karyawan');
-    let options = '<option value="">Pilih karyawan...</option>';
-    options += State.karyawan.map(k => `
-      <option value="${this.escape(k.id)}" data-name="${this.escape(k.nama)}" data-nik="${this.escape(k.nik)}" ${k.id === selectedId ? 'selected' : ''}>
-        ${this.escape(k.nama)} (${this.escape(k.nik)})
-      </option>
-    `).join('');
-    if (selectedId && !State.karyawan.some(k => k.id === selectedId)) {
-      options += `<option value="${this.escape(selectedId)}" data-name="${this.escape(selectedName)}" data-nik="${this.escape(selectedNik)}" selected>
-        ${this.escape(selectedName)} (${this.escape(selectedNik)})
-      </option>`;
-    }
-    select.innerHTML = options;
-  },
+    const filtered = this.getFilteredLaporanItItems();
+    const periodLabel = this.getLaporanItPeriodLabel();
+    const scopeLabel = this.getLaporanItScopeLabel();
 
-  renderKehadiranTable() {
-    const tbody = document.getElementById('table-kehadiran-body');
-    const keyword = this.globalKeyword.toLowerCase().trim();
-    const filtered = State.kehadiran.filter(item => {
-      const matchDate = !this.attendanceDateFilter || item.tanggal === this.attendanceDateFilter;
-      const matchSearch = [
-        item.tanggal, item.nik_karyawan, item.nama_karyawan, item.status, item.jam_masuk, item.keterangan
-      ].some(value => String(value || '').toLowerCase().includes(keyword));
-      return matchDate && matchSearch;
+    const subtitleEl = document.getElementById('laporan-it-subtitle');
+    if (subtitleEl) {
+      subtitleEl.textContent = `Periode: ${periodLabel} · Cakupan: ${scopeLabel}`;
+    }
+    const printScopeEl = document.getElementById('laporan-it-print-scope');
+    if (printScopeEl) {
+      printScopeEl.textContent = `Periode: ${periodLabel} · Cakupan: ${scopeLabel}`;
+    }
+    const printDateEl = document.getElementById('laporan-it-print-date');
+    if (printDateEl) {
+      printDateEl.textContent = `Dicetak pada: ${new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })}`;
+    }
+    this.updateReportSignatureNames();
+
+    let doneCount = 0;
+    let progressCount = 0;
+    let hwCount = 0;
+    let swCount = 0;
+    let netCount = 0;
+    let admCount = 0;
+
+    filtered.forEach(item => {
+      if (String(item.status || '').trim().toLowerCase() === 'on progress') progressCount++;
+      else doneCount++;
+
+      const t = String(item.jenis_pekerjaan || '').trim().toLowerCase();
+      if (t === 'hardware') hwCount++;
+      else if (t === 'software') swCount++;
+      else if (t === 'network') netCount++;
+      else if (t === 'administrasi') admCount++;
     });
 
-    document.getElementById('showing-kehadiran').textContent =
-      `Menampilkan ${filtered.length} dari ${State.kehadiran.length} catatan`;
+    const setStat = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    setStat('laporan-stat-total', filtered.length);
+    setStat('laporan-stat-selesai', doneCount);
+    setStat('laporan-stat-progress', progressCount);
+    setStat('laporan-stat-hardware', hwCount);
+    setStat('laporan-stat-software', swCount);
+    setStat('laporan-stat-network', netCount);
+    setStat('laporan-stat-administrasi', admCount);
+
+    const showingEl = document.getElementById('showing-laporan-it');
+    if (showingEl) {
+      showingEl.textContent = `Menampilkan ${filtered.length} dari ${State.laporan_it.length} laporan (${periodLabel})`;
+    }
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada data kehadiran yang cocok.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding: 26px; color: var(--text-muted);">Belum ada laporan kerja IT Support pada filter ini.</td></tr>';
       return;
     }
 
-    tbody.innerHTML = filtered.map(item => `
-      <tr>
-        <td>${this.formatDate(item.tanggal) || '-'}</td>
-        <td><span class="asset-tag">${this.escape(item.nik_karyawan || '-')}</span></td>
-        <td><strong>${this.escape(item.nama_karyawan)}</strong></td>
-        <td>${this.getAttendanceBadge(item.status)}</td>
-        <td>${this.escape(item.jam_masuk || '-')}</td>
-        <td>${this.escape(item.keterangan || '-')}</td>
-        <td style="text-align: center;">
-          <div class="action-buttons" style="justify-content: center;">
-            <button type="button" class="btn-icon edit" title="Edit Kehadiran" aria-label="Edit catatan ${this.escape(item.nama_karyawan)}" data-kehadiran-action="edit" data-id="${this.escape(item.id)}">${this.actionIcon('edit')}</button>
-            <button type="button" class="btn-icon delete" title="Hapus Kehadiran" aria-label="Hapus catatan ${this.escape(item.nama_karyawan)}" data-kehadiran-action="delete" data-id="${this.escape(item.id)}">${this.actionIcon('delete')}</button>
+    tbody.innerHTML = filtered.map((item, index) => {
+      const id = this.escape(item.id);
+      const lokasiDisplay = this.normalizeLocationName(item.lokasi) || '-';
+      const petugasDisplay = item.petugas || item.petugas_email || '-';
+      const pemohonHtml = item.sumber_request
+        ? `<div class="laporan-cell-sub">Pemohon: ${this.escape(item.sumber_request)}</div>`
+        : '';
+      const isProgress = String(item.status || '').trim().toLowerCase() === 'on progress';
+      const tindakanText = String(item.tindakan || '').trim();
+      const kendalaText = String(item.keterangan_kendala || '').trim();
+      const kendalaHtml = kendalaText
+        ? `<div class="laporan-kendala-note${isProgress ? ' is-progress' : ''}"><strong>Kendala:</strong> ${this.escape(kendalaText)}</div>`
+        : (isProgress ? '<div class="laporan-kendala-note is-progress"><strong>Kendala:</strong> Belum dirinci</div>' : '');
+      const canMutate = this.canMutateLaporanItItem(item);
+      const tooltipTarget = `${item.tanggal || '-'} · ${item.objek_pekerjaan || item.jenis_pekerjaan || 'Laporan'}`;
+      const actionHtml = canMutate
+        ? `
+          <div class="barang-actions">
+            <button type="button" class="btn-icon edit" title="Edit Laporan: ${this.escape(tooltipTarget)}" aria-label="Edit laporan ${this.escape(tooltipTarget)}" data-laporan-it-action="edit" data-id="${id}">
+              ${this.actionIcon('edit')}
+            </button>
+            <button type="button" class="btn-icon delete" title="Hapus Laporan: ${this.escape(tooltipTarget)}" aria-label="Hapus laporan ${this.escape(tooltipTarget)}" data-laporan-it-action="delete" data-id="${id}">
+              ${this.actionIcon('delete')}
+            </button>
           </div>
-        </td>
-      </tr>
-    `).join('');
+        `
+        : '<span style="color: var(--text-muted); font-size: 0.78rem;">-</span>';
+
+      return `
+        <tr class="${isProgress ? 'laporan-row--progress' : ''}">
+          <td class="laporan-col-no">${index + 1}</td>
+          <td class="laporan-col-date"><strong>${this.formatDate(item.tanggal) || this.escape(item.tanggal || '-')}</strong></td>
+          <td class="laporan-col-lokasi">
+            <div class="laporan-cell-primary">${this.escape(lokasiDisplay)}</div>
+            <div class="laporan-cell-sub">${this.escape(petugasDisplay)}</div>
+          </td>
+          <td class="laporan-col-jenis">${this.getLaporanItTypeBadge(item.jenis_pekerjaan)}</td>
+          <td class="laporan-col-objek">
+            <div class="laporan-cell-primary">${this.escape(item.objek_pekerjaan || '-')}</div>
+            ${pemohonHtml}
+          </td>
+          <td class="laporan-col-keluhan"><div class="laporan-multiline-text">${this.escape(item.keluhan || '-')}</div></td>
+          <td class="laporan-col-tindakan"><div class="laporan-multiline-text">${this.escape(tindakanText || '-')}</div>${kendalaHtml}</td>
+          <td class="laporan-col-status">${this.getLaporanItStatusBadge(item.status)}</td>
+          <td class="laporan-it-actions-col no-print">${actionHtml}</td>
+        </tr>
+      `;
+    }).join('');
   },
 
-  openKehadiranModal(kehadiran = null) {
+  openLaporanItModal(laporan = null) {
     if (!this.requireOperationalMutate()) return;
-    const form = document.getElementById('form-kehadiran');
-    form.reset();
-    this.populateKehadiranKaryawanDropdown(
-      kehadiran ? kehadiran.karyawan_id : '',
-      kehadiran ? kehadiran.nama_karyawan : '',
-      kehadiran ? kehadiran.nik_karyawan : ''
-    );
-    document.getElementById('modal-kehadiran-title').textContent = kehadiran
-      ? 'Edit Kehadiran'
-      : 'Catat Kehadiran';
-    document.getElementById('kehadiran-id').value = kehadiran ? kehadiran.id : '';
-    document.getElementById('kehadiran-tanggal').value = kehadiran ? kehadiran.tanggal || '' : this.getTodayDate();
-    document.getElementById('kehadiran-status').value = kehadiran ? kehadiran.status || 'Hadir' : 'Hadir';
-    document.getElementById('kehadiran-jam-masuk').value = kehadiran ? kehadiran.jam_masuk || '' : '';
-    document.getElementById('kehadiran-keterangan').value = kehadiran ? kehadiran.keterangan || '' : '';
-    this.openModal('modal-kehadiran');
+    if (laporan && !this.canMutateLaporanItItem(laporan)) {
+      this.showToast('Anda hanya dapat mengubah laporan yang Anda buat sendiri atau yang berada pada unit wilayah Anda.', 'warning');
+      return;
+    }
+    const form = document.getElementById('form-laporan-it');
+    if (form) form.reset();
+
+    const defaultNewLokasi = this.isUnitEditor()
+      ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
+      : (this.isITUser() && State.itSelectedUnit ? this.normalizeLocationName(State.itSelectedUnit) : '');
+    const existingLokasi = laporan
+      ? this.normalizeLocationName(laporan.lokasi)
+      : defaultNewLokasi;
+    this.populateLaporanItLokasiDropdown(existingLokasi);
+
+    document.getElementById('modal-laporan-it-title').textContent = laporan
+      ? 'Edit Laporan Kerja IT Support'
+      : 'Tambah Laporan Kerja IT Support';
+    document.getElementById('laporan-it-id').value = laporan ? laporan.id : '';
+    document.getElementById('laporan-it-tanggal').value = laporan
+      ? (laporan.tanggal || this.getTodayDate())
+      : this.getTodayDate();
+    document.getElementById('laporan-it-petugas').value = laporan && laporan.petugas
+      ? laporan.petugas
+      : this.getCurrentTechnicianLabel();
+    document.getElementById('laporan-it-jenis').value = laporan ? (laporan.jenis_pekerjaan || '') : '';
+    document.getElementById('laporan-it-objek').value = laporan ? (laporan.objek_pekerjaan || '') : '';
+    document.getElementById('laporan-it-pemohon').value = laporan ? (laporan.sumber_request || '') : '';
+    document.getElementById('laporan-it-keluhan').value = laporan ? (laporan.keluhan || '') : '';
+    document.getElementById('laporan-it-tindakan').value = laporan ? (laporan.tindakan || '') : '';
+    const statusVal = laporan && laporan.status ? laporan.status : 'Selesai';
+    document.getElementById('laporan-it-status').value = statusVal;
+    document.getElementById('laporan-it-kendala').value = laporan ? (laporan.keterangan_kendala || '') : '';
+    this.updateLaporanItKendalaUI(statusVal);
+
+    this.openModal('modal-laporan-it');
   },
 
-  async saveKehadiran(e) {
+  async saveLaporanIt(e) {
     e.preventDefault();
     if (!this.requireOperationalMutate()) return;
-    const id = document.getElementById('kehadiran-id').value;
-    const employeeSelect = document.getElementById('kehadiran-karyawan');
-    const selectedEmployee = employeeSelect && employeeSelect.selectedIndex >= 0
-      ? employeeSelect.options[employeeSelect.selectedIndex]
-      : null;
-    if (!employeeSelect || !employeeSelect.value || !selectedEmployee) {
-      this.showToast('Pilih karyawan terlebih dahulu.', 'warning');
+    if (!isTableConfigured('laporan_it')) {
+      this.showToast('Koleksi laporan_it belum terkonfigurasi di sistem.', 'error');
       return;
     }
-    const status = document.getElementById('kehadiran-status').value;
-    const existingKehadiran = id ? State.kehadiran.find(item => item.id === id) : null;
-    const empKehadiran = State.karyawan.find(k => k.id === employeeSelect.value);
-    const fallbackLokasi = existingKehadiran && existingKehadiran.lokasi
-      ? existingKehadiran.lokasi
-      : (this.isUnitEditor()
-          ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
-          : (this.isITUser() && State.itSelectedUnit ? State.itSelectedUnit : ''));
-    const lokasiKehadiran = this.normalizeLocationName(
-      (empKehadiran && empKehadiran.lokasi) || fallbackLokasi
-    );
-    if (!this.validateUnitEditorLocation(lokasiKehadiran)) return;
+
+    const id = document.getElementById('laporan-it-id').value.trim();
+    const existing = id ? (State.laporan_it.find(i => i.id === id) || Raw.laporan_it.find(i => i.id === id)) : null;
+    if (existing && !this.canMutateLaporanItItem(existing)) {
+      this.showToast('Anda hanya dapat mengubah laporan yang Anda buat sendiri atau yang berada pada unit wilayah Anda.', 'warning');
+      return;
+    }
+
+    const tanggal = document.getElementById('laporan-it-tanggal').value.trim();
+    const petugas = document.getElementById('laporan-it-petugas').value.trim() || this.getCurrentTechnicianLabel();
+    const lokasi = this.normalizeLocationName(document.getElementById('laporan-it-lokasi').value);
+    const jenis_pekerjaan = document.getElementById('laporan-it-jenis').value.trim();
+    const objek_pekerjaan = document.getElementById('laporan-it-objek').value.trim();
+    const sumber_request = document.getElementById('laporan-it-pemohon').value.trim();
+    const keluhan = document.getElementById('laporan-it-keluhan').value.trim();
+    const tindakan = document.getElementById('laporan-it-tindakan').value.trim();
+    const status = document.getElementById('laporan-it-status').value === 'On Progress' ? 'On Progress' : 'Selesai';
+    const keterangan_kendala = document.getElementById('laporan-it-kendala').value.trim();
+
+    if (!tanggal || !lokasi || !jenis_pekerjaan || !objek_pekerjaan || !keluhan) {
+      this.showToast('Mohon lengkapi seluruh kolom wajib pada form Laporan Kerja IT.', 'warning');
+      return;
+    }
+    if (status === 'On Progress' && !keterangan_kendala) {
+      this.showToast('Mohon isi Keterangan / Alasan Kendala untuk pekerjaan berstatus On Progress.', 'warning');
+      document.getElementById('laporan-it-kendala').focus();
+      return;
+    }
+
+    const currentUserEmail = (State.user && State.user.email) ? State.user.email.trim().toLowerCase() : '';
+    const inferLegacyStaffEmail = (record) => {
+      if (!record) return '';
+      const matched = LAPORAN_IT_SUPPORT_STAFF.find(staff => this.isLaporanItBySupportStaff(record, staff));
+      return matched ? matched.email.toLowerCase() : '';
+    };
+    const legacyOwnerEmail = existing ? inferLegacyStaffEmail(existing) : '';
+    const resolvedPetugasEmail = existing
+      ? (String(existing.petugas_email || '').trim().toLowerCase() || legacyOwnerEmail || currentUserEmail)
+      : currentUserEmail;
+    const creatorEmail = existing
+      ? (String(existing.created_by_email || existing.petugas_email || '').trim().toLowerCase() || legacyOwnerEmail || currentUserEmail)
+      : currentUserEmail;
+
     const payload = {
-      tanggal: document.getElementById('kehadiran-tanggal').value,
-      karyawan_id: employeeSelect.value,
-      nama_karyawan: selectedEmployee.dataset.name || (empKehadiran && empKehadiran.nama) || '',
-      nik_karyawan: selectedEmployee.dataset.nik || (empKehadiran && empKehadiran.nik) || '',
-      lokasi: lokasiKehadiran,
+      tanggal,
+      petugas,
+      petugas_email: resolvedPetugasEmail,
+      created_by_email: creatorEmail,
+      lokasi,
+      jenis_pekerjaan,
+      objek_pekerjaan,
+      sumber_request,
+      keluhan,
+      tindakan,
       status,
-      jam_masuk: status === 'Hadir' ? document.getElementById('kehadiran-jam-masuk').value : '',
-      keterangan: document.getElementById('kehadiran-keterangan').value.trim(),
+      keterangan_kendala,
       updatedAt: serverTimestamp()
     };
 
     try {
-      if (id) await updateDoc(doc(db, 'kehadiran', id), payload);
-      else await addDoc(collection(db, 'kehadiran'), payload);
+      if (id) {
+        await updateDoc(doc(db, 'laporan_it', id), payload);
+        Raw.laporan_it = Raw.laporan_it.map(item => (item.id === id ? { ...item, ...payload, id } : item));
+      } else {
+        const createdRef = await addDoc(collection(db, 'laporan_it'), payload);
+        Raw.laporan_it = [{ id: createdRef.id, ...payload }, ...Raw.laporan_it];
+      }
+      Raw.laporan_it.sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
+      this.applyDataScope();
+      this.renderCurrentView();
+      this.renderDashboard();
       await this.logActivity(
         id ? 'Edit' : 'Tambah',
-        'kehadiran',
-        `${payload.nama_karyawan} (${payload.tanggal})`
+        'laporan_it',
+        `[${jenis_pekerjaan}] ${objek_pekerjaan} - ${lokasi} (${status})`
       );
-      this.closeModal('modal-kehadiran');
-      this.showToast(id ? 'Data kehadiran berhasil diperbarui.' : 'Data kehadiran berhasil disimpan.');
+      this.closeModal('modal-laporan-it');
+      this.showToast(id ? 'Laporan kerja IT berhasil diperbarui.' : 'Laporan kerja IT berhasil disimpan.');
     } catch (err) {
-      this.showToast('Gagal menyimpan data kehadiran: ' + getUserFacingError(err), 'error');
+      this.showToast('Gagal menyimpan laporan kerja IT: ' + getUserFacingError(err), 'error');
     }
   },
 
-  editKehadiran(id) {
-    const item = State.kehadiran.find(kehadiran => kehadiran.id === id);
-    if (item) this.openKehadiranModal(item);
+  editLaporanIt(id) {
+    const item = State.laporan_it.find(r => r.id === id) || Raw.laporan_it.find(r => r.id === id);
+    if (item) this.openLaporanItModal(item);
   },
 
-  async deleteKehadiran(id) {
-    if (!this.requireOperationalDelete()) return;
-    const item = State.kehadiran.find(kehadiran => kehadiran.id === id);
-    if (!item) {
-      this.showToast('Catatan kehadiran tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
+  async deleteLaporanIt(id) {
+    if (!this.canManageData() && !this.isUnitEditor()) {
+      alert('Aksi hapus laporan hanya tersedia untuk akun IT, Pengelola, atau Editor Unit.');
       return;
     }
-    if (!confirm(`Yakin ingin menghapus catatan kehadiran ${item.nama_karyawan} tanggal ${item.tanggal}?`)) return;
+    const item = State.laporan_it.find(r => r.id === id) || Raw.laporan_it.find(r => r.id === id);
+    if (!item) {
+      this.showToast('Data laporan kerja tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
+      return;
+    }
+    const itemLokasi = this.normalizeLocationName(item.lokasi);
+    if (!this.canMutateLaporanItItem(item)) {
+      this.showToast('Anda hanya dapat menghapus laporan yang Anda buat sendiri atau yang berada pada unit wilayah Anda.', 'warning');
+      return;
+    }
+    const confirmMsg = `Yakin ingin menghapus laporan kerja IT berikut?\n\nTanggal: ${item.tanggal || '-'}\nJenis & Objek: [${item.jenis_pekerjaan || '-'}] ${item.objek_pekerjaan || '-'}\nLokasi: ${itemLokasi || '-'}`;
+    if (!confirm(confirmMsg)) return;
+
     try {
-      await deleteDoc(doc(db, 'kehadiran', id));
-      await this.logActivity('Hapus', 'kehadiran', `${item.nama_karyawan} (${item.tanggal})`);
-      this.showToast('Data kehadiran berhasil dihapus.');
+      await deleteDoc(doc(db, 'laporan_it', id));
+      Raw.laporan_it = Raw.laporan_it.filter(r => r.id !== id);
+      this.applyDataScope();
+      this.renderCurrentView();
+      this.renderDashboard();
+      await this.logActivity(
+        'Hapus',
+        'laporan_it',
+        `[${item.jenis_pekerjaan || '-'}] ${item.objek_pekerjaan || '-'} - ${itemLokasi || '-'}`
+      );
+      this.showToast('Laporan kerja IT berhasil dihapus.');
     } catch (err) {
-      this.showToast('Gagal menghapus data kehadiran: ' + getUserFacingError(err), 'error');
+      this.showToast('Gagal menghapus laporan kerja IT: ' + getUserFacingError(err), 'error');
     }
   },
 
-  // --- LAPORAN AUDIT & REKAPITULASI ---
+  exportLaporanItExcel() {
+    if (typeof window.XLSX === 'undefined') {
+      this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
+      return;
+    }
+    const items = this.getFilteredLaporanItItems();
+    if (items.length === 0) {
+      this.showToast('Tidak ada data laporan kerja IT pada filter aktif untuk diekspor.', 'warning');
+      return;
+    }
+
+    const headers = [
+      'No',
+      'Tanggal Pekerjaan',
+      'Lokasi / Unit',
+      'Petugas / Teknisi IT',
+      'Jenis Pekerjaan',
+      'Nama Perangkat / Objek Pekerjaan',
+      'Sumber Request / Pemohon',
+      'Keluhan / Deskripsi Pekerjaan',
+      'Tindakan / Penyelesaian',
+      'Status Pekerjaan',
+      'Keterangan / Alasan Kendala'
+    ];
+
+    const rows = items.map((item, idx) => ({
+      No: idx + 1,
+      'Tanggal Pekerjaan': item.tanggal || '',
+      'Lokasi / Unit': this.normalizeLocationName(item.lokasi) || '',
+      'Petugas / Teknisi IT': item.petugas || item.petugas_email || '',
+      'Jenis Pekerjaan': item.jenis_pekerjaan || '',
+      'Nama Perangkat / Objek Pekerjaan': item.objek_pekerjaan || '',
+      'Sumber Request / Pemohon': item.sumber_request || '-',
+      'Keluhan / Deskripsi Pekerjaan': item.keluhan || '',
+      'Tindakan / Penyelesaian': item.tindakan || '-',
+      'Status Pekerjaan': item.status || 'Selesai',
+      'Keterangan / Alasan Kendala': item.keterangan_kendala || '-'
+    }));
+
+    const wb = window.XLSX.utils.book_new();
+    const ws = window.XLSX.utils.json_to_sheet(this.sanitizeExcelRows(rows), { header: headers });
+    ws['!cols'] = [
+      { wch: 5 },
+      { wch: 16 },
+      { wch: 18 },
+      { wch: 28 },
+      { wch: 16 },
+      { wch: 28 },
+      { wch: 22 },
+      { wch: 36 },
+      { wch: 36 },
+      { wch: 15 },
+      { wch: 30 }
+    ];
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Laporan Kerja IT');
+
+    const periodSlug = this.getLaporanItPeriodLabel().replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const scopeSlug = this.getLaporanItScopeFileSlug().replace(/^_|_$/g, '');
+    window.XLSX.writeFile(wb, `Laporan_Kerja_IT_Support_${periodSlug}_${scopeSlug}.xlsx`);
+    this.showToast('Rekap Laporan Kerja IT Support (.xlsx) berhasil diunduh.');
+  },
+
+  printLaporanItReport() {
+    if (this.currentView !== 'laporan-it') {
+      this.navigateTo('laporan-it');
+    } else {
+      this.renderLaporanItTable();
+    }
+    setTimeout(() => window.print(), 200);
+  },
+
+  // --- LAPORAN INVENTARIS & REKAPITULASI ---
   renderAuditLocationTabs() {
     const container = document.getElementById('audit-location-tabs');
     if (!container) return;
@@ -4734,10 +5072,10 @@ const App = {
     });
     const reportTitle = this.auditReportTab === 'employees'
       ? 'Laporan Data & Rekapitulasi Karyawan'
-      : 'Laporan Audit & Rekapitulasi Aset IT';
+      : 'Laporan Inventaris & Rekapitulasi Aset IT';
     const printTitle = this.auditReportTab === 'employees'
       ? 'Laporan Data & Rekapitulasi Karyawan'
-      : 'Laporan audit dan asset tagging inventaris IT';
+      : 'Laporan Inventaris & Rekapitulasi Aset IT';
     const titleEl = document.getElementById('audit-report-title');
     const printTitleEl = document.getElementById('print-report-title');
     if (titleEl) titleEl.textContent = reportTitle;
@@ -4803,7 +5141,7 @@ const App = {
       employeeRows.filter(row => row.assetCount > 0 || row.statusInventaris === 'Ada').length;
 
     if (allAssets.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="10" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada aset yang terdaftar dalam audit.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="text-center" style="padding: 24px; color: var(--text-muted);">Tidak ada aset yang terdaftar dalam laporan inventaris.</td></tr>';
     } else {
       tbody.innerHTML = allAssets.map((item, index) => `
         <tr>
@@ -4898,33 +5236,6 @@ const App = {
       });
       return safeRow;
     });
-  },
-
-  exportKaryawanCSV() {
-    let csv = 'No,NIK/NIP,Nama Karyawan,Jabatan,Departemen/Bagian,Status Karyawan (Entitas/Asal),Masa Jabatan,Tanggal Mulai Menjabat,Akhir Masa Jabatan / Estimasi Pensiun,Status Kepegawaian,Lokasi,Status Inventaris IT,Penjelasan Inventaris IT\n';
-    State.karyawan.forEach((k, idx) => {
-      csv += [
-        idx + 1, k.nik, k.nama, k.jabatan, this.getKaryawanDepartemen(k),
-        this.getKaryawanStatus(k.status_karyawan), this.getKaryawanTenureExportValue(k),
-        k.tanggal_mulai, k.akhir_jabatan,
-        this.getEmploymentStatusLabel(k.status_jabatan), this.normalizeLocationName(k.lokasi), k.statusInventaris, k.keteranganInventaris
-      ]
-        .map(value => this.csvCell(value)).join(',') + '\n';
-    });
-    this.downloadCSV('Data_Karyawan_Agrinas.csv', csv);
-  },
-
-  exportHardwareCSV() {
-    const items = this.getFilteredHardwareItems();
-    let csv = 'Kode Aset,Jenis Perangkat,Merek & Tipe,Lokasi / Kebun,Status Barang,Serial Number,MAC Address,Pemegang,Kondisi,Tahun Perolehan,Prosesor,RAM,Penyimpanan (HDD / SSD),Keterangan Teknis\n';
-    items.forEach(h => {
-      csv += [
-        h.kode, this.getHardwareCategory(h), h.merek, this.normalizeLocationName(h.lokasi) || '-',
-        this.normalizeImportedStatusBarang(h.status_barang) || '-', h.sn, h.mac || '-', h.pemegang, h.status, h.tahun || h.tahun_perolehan || '-',
-        h.prosesor, h.ram, h.penyimpanan, h.keterangan_teknis
-      ].map(value => this.csvCell(value)).join(',') + '\n';
-    });
-    this.downloadCSV('Inventaris_Hardware_Agrinas.csv', csv);
   },
 
   exportKaryawanExcel() {
@@ -5649,24 +5960,6 @@ const App = {
     this.downloadCSV('Network_Server_Agrinas.csv', csv);
   },
 
-  exportKendaraanCSV() {
-    let csv = 'No Polisi,Jenis Kendaraan,Merk & Tipe,Tahun,Pemegang,Jatuh Tempo Pajak / STNK,Kondisi\n';
-    State.kendaraan.forEach(item => {
-      csv += [item.no_polisi, item.jenis, item.merk_tipe, item.tahun, item.pemegang, item.jatuh_tempo_stnk, item.kondisi]
-        .map(value => this.csvCell(value)).join(',') + '\n';
-    });
-    this.downloadCSV('Kendaraan_Operasional_Agrinas.csv', csv);
-  },
-
-  exportKehadiranCSV() {
-    let csv = 'Tanggal,NIK,Nama Karyawan,Status,Jam Masuk,Keterangan\n';
-    State.kehadiran.forEach(item => {
-      csv += [item.tanggal, item.nik_karyawan, item.nama_karyawan, item.status, item.jam_masuk, item.keterangan]
-        .map(value => this.csvCell(value)).join(',') + '\n';
-    });
-    this.downloadCSV('Data_Kehadiran_Agrinas.csv', csv);
-  },
-
   exportAuditExcel() {
     if (typeof window.XLSX === 'undefined') {
       this.showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
@@ -5780,37 +6073,8 @@ const App = {
     ];
     window.XLSX.utils.book_append_sheet(wb, wsAssets, 'Rekap Aset IT');
 
-    window.XLSX.writeFile(wb, `Laporan_Audit_Aset_${fileSlug}_${dateStr}.xlsx`);
-    this.showToast('Laporan Excel (.xlsx) berhasil diunduh.');
-  },
-
-  exportAuditCSV() {
-    const { hardware, network } = this.getAuditScopedData();
-    const headers = ['No', 'Kode Aset', 'Nama / Jenis Perangkat', 'Serial Number', 'Prosesor', 'RAM', 'Storage', 'Penanggung Jawab / Lokasi', 'Status Barang', 'Status Kondisi'];
-    const rows = [...hardware, ...network].map((item, index) => {
-      const isHardware = hardware.includes(item);
-      const specs = this.getAuditAssetSpecs(item);
-      const name = isHardware
-        ? `${this.getHardwareCategory(item)} - ${item.merek || ''}`.trim()
-        : `${item.kategori || ''} - ${item.nama || ''}`.trim();
-      return [
-        index + 1,
-        item.kode || '-',
-        name || '-',
-        item.sn || item.serial_number || '-',
-        specs.prosesor,
-        specs.ram,
-        specs.storage,
-        isHardware ? item.pemegang || this.getHardwareLocation(item) || '-' : item.lokasi || '-',
-        this.normalizeImportedStatusBarang(item.status_barang) || '-',
-        item.status || '-'
-      ];
-    });
-    const csv = [
-      headers,
-      ...rows
-    ].map(row => row.map(value => this.csvCell(value)).join(',')).join('\n') + '\n';
-    this.downloadCSV('Laporan_Audit_Aset_IT_Agrinas.csv', csv);
+    window.XLSX.writeFile(wb, `Laporan_Inventaris_Aset_${fileSlug}_${dateStr}.xlsx`);
+    this.showToast('Laporan Inventaris Excel (.xlsx) berhasil diunduh.');
   },
 
   // --- UBAH PASSWORD MANDIRI (SEMUA USER LOGIN) ---
@@ -6158,15 +6422,14 @@ const App = {
 
   backupDatabase() {
     if (!this.requireAdmin()) return;
-    const pickAll = key => (Array.isArray(Raw[key]) && Raw[key].length ? Raw[key] : State[key]);
+    const pickAll = key => (Array.isArray(Raw[key]) && Raw[key].length ? Raw[key] : (Array.isArray(State[key]) ? State[key] : []));
     const json = JSON.stringify({
       version: '3.0-appwrite',
       exportedAt: new Date().toISOString(),
       karyawan: pickAll('karyawan'),
       hardware: pickAll('hardware'),
       network: pickAll('network'),
-      kendaraan: pickAll('kendaraan'),
-      kehadiran: pickAll('kehadiran'),
+      laporan_it: pickAll('laporan_it'),
       kebun: pickAll('kebun'),
       jabatan: pickAll('jabatan')
     }, null, 2);
@@ -6192,7 +6455,7 @@ const App = {
     }
 
     const file = fileInput.files[0];
-    if (!confirm(`Impor data dari file "${file.name}"?\n\nData dengan NIK / kode aset / nomor polisi yang sudah ada akan dilewati (tidak ditimpa). Lanjutkan?`)) {
+    if (!confirm(`Impor data dari file "${file.name}"?\n\nData dengan NIK / kode aset / laporan identik yang sudah ada akan dilewati (tidak ditimpa). Lanjutkan?`)) {
       return;
     }
     const reader = new FileReader();
@@ -6203,40 +6466,42 @@ const App = {
       try {
         const data = JSON.parse(e.target.result);
         if (!this.requireAdmin()) return;
-        const collectionNames = ['karyawan', 'hardware', 'network', 'kendaraan', 'kehadiran', 'kebun', 'jabatan'];
+        const activeCollections = ['karyawan', 'hardware', 'network', 'laporan_it', 'kebun', 'jabatan'];
+        const acceptedKeys = [...activeCollections, 'kendaraan', 'kehadiran'];
         if (!data || typeof data !== 'object' || Array.isArray(data) ||
-            !collectionNames.some(name => Array.isArray(data[name]))) {
+            !acceptedKeys.some(name => Array.isArray(data[name]))) {
           throw new Error('Struktur file cadangan tidak valid.');
         }
 
         const norm = value => String(value == null ? '' : value).trim().toLowerCase();
         const assetCodes = new Set([...State.hardware, ...State.network].map(i => norm(i.kode)).filter(Boolean));
+        const laporanKey = item => `${norm(item.tanggal)}|${norm(item.lokasi)}|${norm(item.jenis_pekerjaan)}|${norm(item.objek_pekerjaan)}|${norm(item.keluhan)}`;
         const seenKeys = {
           karyawan: new Set(State.karyawan.map(i => norm(i.nik)).filter(Boolean)),
           hardware: assetCodes,
           network: assetCodes,
-          kendaraan: new Set(State.kendaraan.map(i => norm(i.no_polisi)).filter(Boolean)),
-          kehadiran: new Set(State.kehadiran.map(i => `${norm(i.tanggal)}|${norm(i.nik_karyawan)}`)),
+          laporan_it: new Set((State.laporan_it || []).map(laporanKey)),
           kebun: new Set(State.kebun.map(i => norm(i.kode_kebun)).filter(Boolean)),
           jabatan: new Set(State.jabatan.map(i => norm(i.kode_jabatan)).filter(Boolean))
         };
         const keyOf = (name, item) => {
           if (name === 'karyawan') return norm(item.nik);
           if (name === 'hardware' || name === 'network') return norm(item.kode);
-          if (name === 'kendaraan') return norm(item.no_polisi);
+          if (name === 'laporan_it') return laporanKey(item);
           if (name === 'kebun') return norm(item.kode_kebun);
           if (name === 'jabatan') return norm(item.kode_jabatan);
-          return `${norm(item.tanggal)}|${norm(item.nik_karyawan)}`;
+          return '';
         };
         const hasUniqueKey = (name, item) => {
-          if (name === 'kehadiran') {
-            return Boolean(norm(item.tanggal) && norm(item.nik_karyawan));
+          if (name === 'laporan_it') {
+            return Boolean(norm(item.tanggal) && norm(item.objek_pekerjaan));
           }
           return Boolean(keyOf(name, item));
         };
 
-        for (const collectionName of collectionNames) {
+        for (const collectionName of activeCollections) {
           if (!Array.isArray(data[collectionName])) continue;
+          if (!isTableConfigured(collectionName)) continue;
           for (const item of data[collectionName]) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) {
               throw new Error('File cadangan berisi data yang tidak valid.');
@@ -6329,24 +6594,27 @@ const App = {
       (item.lokasi || '').toLowerCase().includes(k)
     );
 
-    const matchedKendaraan = State.kendaraan.filter(item =>
-      [item.no_polisi, item.jenis, item.merk_tipe, item.tahun, item.pemegang, item.jatuh_tempo_stnk, item.kondisi]
-        .some(value => String(value || '').toLowerCase().includes(k))
-    );
-
-    const matchedKehadiran = State.kehadiran.filter(item =>
-      [item.tanggal, item.nik_karyawan, item.nama_karyawan, item.status, item.jam_masuk, item.keterangan]
-        .some(value => String(value || '').toLowerCase().includes(k))
+    const matchedLaporanIt = State.laporan_it.filter(item =>
+      [
+        item.tanggal,
+        this.normalizeLocationName(item.lokasi),
+        item.petugas,
+        item.jenis_pekerjaan,
+        item.objek_pekerjaan,
+        item.sumber_request,
+        item.keluhan,
+        item.tindakan,
+        item.status,
+        item.keterangan_kendala
+      ].some(value => String(value || '').toLowerCase().includes(k))
     );
 
     return {
       karyawan: matchedKaryawan,
       hardware: matchedHardware,
       network: matchedNetwork,
-      kendaraan: matchedKendaraan,
-      kehadiran: matchedKehadiran,
-      total: matchedKaryawan.length + matchedHardware.length + matchedNetwork.length +
-        matchedKendaraan.length + matchedKehadiran.length
+      laporan_it: matchedLaporanIt,
+      total: matchedKaryawan.length + matchedHardware.length + matchedNetwork.length + matchedLaporanIt.length
     };
   },
 
@@ -6403,31 +6671,16 @@ const App = {
       });
     }
 
-    if (results.kendaraan.length > 0) {
-      html += `<div class="search-result-group"><span>Kendaraan Operasional (${results.kendaraan.length})</span></div>`;
-      results.kendaraan.slice(0, 4).forEach(item => {
+    if (results.laporan_it.length > 0) {
+      html += `<div class="search-result-group"><span>Laporan Kerja IT Support (${results.laporan_it.length})</span></div>`;
+      results.laporan_it.slice(0, 4).forEach(item => {
         html += `
-          <div class="search-result-item" onclick="app.selectSearchResult('kendaraan')">
+          <div class="search-result-item" onclick="app.selectSearchResult('laporan-it')">
             <div class="item-main">
-              <div class="item-title">${this.escape(item.no_polisi)} &bull; ${this.escape(item.merk_tipe)}</div>
-              <div class="item-sub">${this.escape(item.jenis)} | Pemegang: ${this.escape(item.pemegang)}</div>
+              <div class="item-title">${this.escape(item.objek_pekerjaan || '-')} &bull; <small style="color:var(--text-muted)">${this.escape(item.tanggal || '-')}</small></div>
+              <div class="item-sub">${this.escape(item.jenis_pekerjaan || '-')} | Lokasi: ${this.escape(this.normalizeLocationName(item.lokasi) || '-')}</div>
             </div>
-            ${this.getVehicleConditionBadge(item.kondisi)}
-          </div>
-        `;
-      });
-    }
-
-    if (results.kehadiran.length > 0) {
-      html += `<div class="search-result-group"><span>Data Kehadiran (${results.kehadiran.length})</span></div>`;
-      results.kehadiran.slice(0, 4).forEach(item => {
-        html += `
-          <div class="search-result-item" onclick="app.selectSearchResult('kehadiran')">
-            <div class="item-main">
-              <div class="item-title">${this.escape(item.nama_karyawan)} &bull; ${this.escape(item.tanggal)}</div>
-              <div class="item-sub">${this.escape(item.nik_karyawan || '-')} | ${this.escape(item.jam_masuk || 'Tanpa jam masuk')}</div>
-            </div>
-            ${this.getAttendanceBadge(item.status)}
+            <div>${this.getLaporanItStatusBadge(item.status)}</div>
           </div>
         `;
       });
@@ -6438,9 +6691,9 @@ const App = {
 
   selectSearchResult(viewId) {
     document.getElementById('search-results-popup').classList.remove('show');
-    if (viewId === 'kehadiran') {
-      this.attendanceDateFilter = '';
-      document.getElementById('filter-kehadiran-tanggal').value = '';
+    if (viewId === 'laporan-it') {
+      this.laporanItMonthFilter = 'all';
+      this.laporanItYearFilter = 'all';
     }
     this.navigateTo(viewId, { keepSearch: true });
   },
@@ -6560,7 +6813,7 @@ const App = {
       setOrRemove(AUDIT_SIGNATURE_MANAGER_ROLE_KEY, managerRole);
       setOrRemove(AUDIT_SIGNATURE_MANAGER_KEY, managerName);
       this.loadAuditSignatureSettings();
-      this.showToast('Penanda tangan laporan audit berhasil disimpan.');
+      this.showToast('Penanda tangan laporan inventaris berhasil disimpan.');
       return true;
     } catch (error) {
       console.error('Gagal menyimpan penanda tangan laporan:', error);
@@ -6605,14 +6858,22 @@ const App = {
 
   updateReportSignatureNames() {
     const vals = this.getAuditSignatureValues();
-    const adminRoleEl = document.getElementById('sign-admin-role');
-    const adminNameEl = document.getElementById('sign-admin-name');
-    const managerRoleEl = document.getElementById('sign-manager-role');
-    const managerNameEl = document.getElementById('sign-manager-name');
-    if (adminRoleEl) adminRoleEl.textContent = vals.adminRole;
-    if (adminNameEl) adminNameEl.textContent = vals.adminName;
-    if (managerRoleEl) managerRoleEl.textContent = vals.managerRole;
-    if (managerNameEl) managerNameEl.textContent = vals.managerName;
+    ['sign-admin-role', 'laporan-sign-admin-role'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = vals.adminRole;
+    });
+    ['sign-admin-name', 'laporan-sign-admin-name'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = vals.adminName;
+    });
+    ['sign-manager-role', 'laporan-sign-manager-role'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = vals.managerRole;
+    });
+    ['sign-manager-name', 'laporan-sign-manager-name'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = vals.managerName;
+    });
   },
 
   async logActivity(action, collectionName, itemName) {
@@ -6631,6 +6892,17 @@ const App = {
   },
 
   updateHeaderDate() {
+    const now = new Date();
+    const currentYear = String(now.getFullYear());
+    const copyrightYearEl = document.getElementById('sidebar-copyright-year');
+    if (copyrightYearEl) copyrightYearEl.textContent = currentYear;
+
+    const hwYearInput = document.getElementById('hardware-tahun');
+    if (hwYearInput) {
+      hwYearInput.placeholder = currentYear;
+      hwYearInput.max = String(Math.max(2035, now.getFullYear() + 1));
+    }
+
     const dateElement = document.getElementById('header-current-date');
     if (!dateElement) return;
     dateElement.textContent = new Intl.DateTimeFormat('id-ID', {
@@ -6638,7 +6910,7 @@ const App = {
       day: 'numeric',
       month: 'long',
       year: 'numeric'
-    }).format(new Date());
+    }).format(now);
   },
 
   toTimestampDate(value) {
@@ -6659,8 +6931,7 @@ const App = {
       ...State.karyawan,
       ...State.hardware,
       ...State.network,
-      ...State.kendaraan,
-      ...State.kehadiran
+      ...State.laporan_it
     ];
     const dates = records
       .map(record => this.toTimestampDate(record.updatedAt))
@@ -6746,21 +7017,6 @@ const App = {
     return `<span class="badge ${style}">${this.escape(value)}</span>`;
   },
 
-  getVehicleConditionBadge(status) {
-    let style = 'badge-success';
-    if (status === 'Perawatan / Servis') style = 'badge-warning';
-    if (status === 'Rusak') style = 'badge-danger';
-    return `<span class="badge ${style}">${this.escape(status || '-')}</span>`;
-  },
-
-  getAttendanceBadge(status) {
-    let style = 'badge-danger';
-    if (status === 'Hadir') style = 'badge-success';
-    if (status === 'Izin' || status === 'Cuti') style = 'badge-warning';
-    if (status === 'Sakit') style = 'badge-info';
-    return `<span class="badge ${style}">${this.escape(status || '-')}</span>`;
-  },
-
   getStatusBadge(status) {
     const s = (status || '').toLowerCase();
     if (s === 'aktif' || s === 'online' || s === 'baik') return `<span class="badge-status active">${this.escape(status)}</span>`;
@@ -6799,14 +7055,8 @@ const App = {
 
   // --- EVENT BINDING ---
   bindEvents() {
-    const dateFilter = document.getElementById('filter-kehadiran-tanggal');
-    dateFilter.value = this.getTodayDate();
-    this.attendanceDateFilter = dateFilter.value;
-    dateFilter.addEventListener('change', () => {
-      this.attendanceDateFilter = dateFilter.value;
-      this.renderKehadiranTable();
-    });
-
+    if (this._eventsBound) return;
+    this._eventsBound = true;
     document.getElementById('form-login').addEventListener('submit', (e) => {
       e.preventDefault();
       const email = document.getElementById('login-email').value;
@@ -6931,11 +7181,10 @@ const App = {
       if (results.hardware.length > 0) this.navigateTo('hardware', { keepSearch: true });
       else if (results.karyawan.length > 0) this.navigateTo('karyawan', { keepSearch: true });
       else if (results.network.length > 0) this.navigateTo('network', { keepSearch: true });
-      else if (results.kendaraan.length > 0) this.navigateTo('kendaraan', { keepSearch: true });
-      else if (results.kehadiran.length > 0) {
-        this.attendanceDateFilter = '';
-        dateFilter.value = '';
-        this.navigateTo('kehadiran', { keepSearch: true });
+      else if (results.laporan_it.length > 0) {
+        this.laporanItMonthFilter = 'all';
+        this.laporanItYearFilter = 'all';
+        this.navigateTo('laporan-it', { keepSearch: true });
       }
       else this.renderCurrentView();
       searchPopup.classList.remove('show');
@@ -7232,23 +7481,70 @@ const App = {
       this.renderDataInventarisTable();
     });
 
-    document.getElementById('table-kendaraan-body').addEventListener('click', (e) => {
-      const button = e.target.closest('[data-kendaraan-action]');
+    document.getElementById('table-laporan-it-body').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-laporan-it-action]');
       if (!button) return;
       const { id } = button.dataset;
-      const action = button.dataset.kendaraanAction;
-      if (action === 'edit') this.editKendaraan(id);
-      if (action === 'delete') this.deleteKendaraan(id);
+      const action = button.dataset.laporanItAction;
+      if (action === 'edit') this.editLaporanIt(id);
+      if (action === 'delete') this.deleteLaporanIt(id);
     });
 
-    document.getElementById('table-kehadiran-body').addEventListener('click', (e) => {
-      const button = e.target.closest('[data-kehadiran-action]');
-      if (!button) return;
-      const { id } = button.dataset;
-      const action = button.dataset.kehadiranAction;
-      if (action === 'edit') this.editKehadiran(id);
-      if (action === 'delete') this.deleteKehadiran(id);
-    });
+    const laporanSearchInput = document.getElementById('laporan-it-search-input');
+    if (laporanSearchInput) {
+      laporanSearchInput.addEventListener('input', (e) => {
+        this.laporanItSearchQuery = e.target.value;
+        this.renderLaporanItTable();
+      });
+    }
+    const laporanMonthFilter = document.getElementById('laporan-it-month-filter');
+    if (laporanMonthFilter) {
+      laporanMonthFilter.addEventListener('change', (e) => {
+        this.laporanItMonthFilter = e.target.value;
+        if (e.target.value === 'all') {
+          this.laporanItYearFilter = 'all';
+          const yearEl = document.getElementById('laporan-it-year-filter');
+          if (yearEl) yearEl.value = 'all';
+        } else if (this.laporanItYearFilter === 'all') {
+          this.laporanItYearFilter = this.getTodayDate().slice(0, 4);
+        }
+        this.renderLaporanItTable();
+      });
+    }
+    const laporanYearFilter = document.getElementById('laporan-it-year-filter');
+    if (laporanYearFilter) {
+      laporanYearFilter.addEventListener('change', (e) => {
+        this.laporanItYearFilter = e.target.value;
+        this.renderLaporanItTable();
+      });
+    }
+    const laporanTypeFilter = document.getElementById('laporan-it-type-filter');
+    if (laporanTypeFilter) {
+      laporanTypeFilter.addEventListener('change', (e) => {
+        this.laporanItTypeFilter = e.target.value;
+        this.renderLaporanItTable();
+      });
+    }
+    const laporanLocationFilter = document.getElementById('laporan-it-location-filter');
+    if (laporanLocationFilter) {
+      laporanLocationFilter.addEventListener('change', (e) => {
+        this.laporanItLocationFilter = e.target.value;
+        this.renderLaporanItTable();
+      });
+    }
+    const laporanStatusFilter = document.getElementById('laporan-it-status-filter');
+    if (laporanStatusFilter) {
+      laporanStatusFilter.addEventListener('change', (e) => {
+        this.laporanItStatusFilter = e.target.value;
+        this.renderLaporanItTable();
+      });
+    }
+    const laporanStatusModalSelect = document.getElementById('laporan-it-status');
+    if (laporanStatusModalSelect) {
+      laporanStatusModalSelect.addEventListener('change', (e) => {
+        this.updateLaporanItKendalaUI(e.target.value);
+      });
+    }
 
     document.getElementById('table-inventaris-body').addEventListener('click', (e) => {
       const deleteBtn = e.target.closest('[data-inventory-action="delete"]');
@@ -7289,8 +7585,7 @@ const App = {
     document.getElementById('form-karyawan').addEventListener('submit', (e) => this.saveKaryawan(e));
     document.getElementById('form-hardware').addEventListener('submit', (e) => this.saveHardware(e));
     document.getElementById('form-network').addEventListener('submit', (e) => this.saveNetwork(e));
-    document.getElementById('form-kendaraan').addEventListener('submit', (e) => this.saveKendaraan(e));
-    document.getElementById('form-kehadiran').addEventListener('submit', (e) => this.saveKehadiran(e));
+    document.getElementById('form-laporan-it').addEventListener('submit', (e) => this.saveLaporanIt(e));
     document.getElementById('form-kebun').addEventListener('submit', (e) => this.saveKebun(e));
     document.getElementById('form-jabatan').addEventListener('submit', (e) => this.saveJabatan(e));
     const settingsPassword = document.getElementById('settings-password');
@@ -7328,8 +7623,7 @@ const App = {
     document.getElementById('input-import-hardware-excel').addEventListener('change', (e) => this.handleExcelFileChange('hardware', e));
     document.getElementById('btn-confirm-import-excel').addEventListener('click', () => this.executeExcelImport());
     document.getElementById('btn-tambah-network').addEventListener('click', () => this.openNetworkModal());
-    document.getElementById('btn-tambah-kendaraan').addEventListener('click', () => this.openKendaraanModal());
-    document.getElementById('btn-tambah-kehadiran').addEventListener('click', () => this.openKehadiranModal());
+    document.getElementById('btn-tambah-laporan-it').addEventListener('click', () => this.openLaporanItModal());
     document.getElementById('btn-tambah-kebun').addEventListener('click', () => this.openKebunModal());
     document.getElementById('btn-tambah-jabatan').addEventListener('click', () => this.openJabatanModal());
   }

@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://invitcro6.my.id/img/logo-agrinas.png">
   <link rel="icon" type="image/png" href="img/logo-agrinas.png">
   <link rel="apple-touch-icon" href="img/logo-agrinas.png">
-  <link rel="stylesheet" href="css/style.css?v=20261214-appwrite-5">
+  <link rel="stylesheet" href="css/style.css?v=20261215-appwrite-11">
 </head>
 <body>
 
@@ -259,21 +259,13 @@
         </svg>
         <span>Network &amp; Server</span>
       </a>
-      <a href="#kendaraan" class="nav-link" data-view="kendaraan">
+      <a href="#laporan-it" class="nav-link" data-view="laporan-it">
         <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 17h14l1-5-2-5H6l-2 5 1 5Z"></path>
-          <path d="M5 12h14M7 17v2M17 17v2"></path>
-          <circle cx="7.5" cy="14.5" r=".75"></circle>
-          <circle cx="16.5" cy="14.5" r=".75"></circle>
+          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+          <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+          <path d="m9 14 2 2 4-4"></path>
         </svg>
-        <span>Kendaraan Operasional</span>
-      </a>
-      <a href="#kehadiran" class="nav-link" data-view="kehadiran">
-        <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="5" width="18" height="16" rx="2"></rect>
-          <path d="M16 3v4M8 3v4M3 10h18M9 15l2 2 4-4"></path>
-        </svg>
-        <span>Data Kehadiran</span>
+        <span>Laporan Kerja IT Support</span>
       </a>
 
       <div class="nav-section">Lainnya</div>
@@ -283,7 +275,7 @@
           <path d="M14 2v6h6M8 13h8M8 17h5"></path>
           <path d="m8 9 1 1 2-2"></path>
         </svg>
-        <span>Laporan Audit</span>
+        <span>Laporan Inventaris</span>
       </a>
       <a href="#pengaturan" class="nav-link" data-view="pengaturan" data-it-only>
         <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -295,7 +287,7 @@
     </nav>
 
     <div class="sidebar-footer">
-      &copy; 2026 PT Agrinas Palma Nusantara CRO 6
+      &copy; <span id="sidebar-copyright-year">2026</span> PT Agrinas Palma Nusantara CRO 6
     </div>
   </aside>
   <button type="button" class="mobile-nav-backdrop" id="mobile-nav-backdrop" aria-label="Tutup menu navigasi"></button>
@@ -422,16 +414,16 @@
               <p><svg class="kpi-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z"></path><path d="M12 9v4M12 17h.01"></path></svg><span>Perlu Servis / Rusak</span></p>
             </div>
           </div>
-          <div class="summary-card" role="button" tabindex="0" onclick="app.navigateTo('kendaraan')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
+          <div class="summary-card" role="button" tabindex="0" onclick="app.openCurrentMonthLaporanIt()" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
             <div class="card-info">
-              <h3 id="stat-kendaraan">0</h3>
-              <p><svg class="kpi-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14l1-5-2-5H6l-2 5 1 5Z"></path><path d="M5 12h14M7 17v2M17 17v2"></path><circle cx="7.5" cy="14.5" r=".75"></circle><circle cx="16.5" cy="14.5" r=".75"></circle></svg><span>Kendaraan Operasional</span></p>
+              <h3 id="stat-laporan-bulan-ini">0</h3>
+              <p><svg class="kpi-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect x="9" y="3" width="6" height="4" rx="1"></rect><path d="m9 14 2 2 4-4"></path></svg><span>Laporan IT Support (Bulan Ini)</span></p>
             </div>
           </div>
-          <div class="summary-card" role="button" tabindex="0" onclick="app.navigateTo('kehadiran')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
+          <div class="summary-card" role="button" tabindex="0" onclick="app.openOnProgressLaporanIt()" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
             <div class="card-info">
-              <h3 id="stat-kehadiran">0 / 0</h3>
-              <p><svg class="kpi-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18M9 15l2 2 4-4"></path></svg><span>Hadir / Tidak Masuk Hari Ini</span></p>
+              <h3 id="stat-laporan-progress">0</h3>
+              <p><svg class="kpi-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span>Pekerjaan On Progress</span></p>
             </div>
           </div>
         </section>
@@ -793,82 +785,157 @@
         </div>
       </div>
 
-      <!-- ==================== VIEW: KENDARAAN OPERASIONAL ==================== -->
-      <div id="view-kendaraan" class="view-section">
-        <div class="section-header">
-          <h2>Kendaraan Operasional</h2>
-          <div class="section-actions">
-            <button class="btn btn-primary" id="btn-tambah-kendaraan" data-admin-only>+ Tambah Kendaraan</button>
-            <button class="btn btn-outline" onclick="app.exportKendaraanCSV()"> Ekspor CSV</button>
+      <!-- ==================== VIEW: LAPORAN KERJA IT SUPPORT ==================== -->
+      <div id="view-laporan-it" class="view-section">
+        <div class="print-header formal-report-header">
+          <img src="img/logo-agrinas.png" alt="Logo PT Agrinas Palma Nusantara CRO 6">
+          <h1>PT AGRINAS PALMA NUSANTARA CRO 6</h1>
+          <h2>DIVISI IT INFRASTRUCTURE &amp; SUPPORT</h2>
+          <p id="laporan-it-print-title">Rekapitulasi Laporan Kerja IT Support</p>
+          <p id="laporan-it-print-scope" class="audit-print-scope">Periode: Bulan Ini · Cakupan Unit: Semua Lokasi</p>
+          <p id="laporan-it-print-date">Dicetak pada: -</p>
+        </div>
+
+        <div class="section-header laporan-it-view-header no-print">
+          <div>
+            <h2>Laporan Kerja IT Support</h2>
+            <p class="audit-scope-subtitle" id="laporan-it-subtitle">Rekap pekerjaan harian &amp; bulanan teknisi IT Support</p>
+          </div>
+          <div class="section-actions laporan-it-top-actions">
+            <button class="btn btn-primary" id="btn-tambah-laporan-it" data-admin-only>+ Tambah Laporan</button>
+            <button class="btn btn-outline" onclick="app.exportLaporanItExcel()">Ekspor Excel (.xlsx)</button>
+            <button class="btn btn-outline" onclick="app.printLaporanItReport()">Cetak Laporan</button>
           </div>
         </div>
-        <div class="table-wrapper">
+
+        <div class="laporan-it-filter-bar no-print">
+          <label class="laporan-it-search-control">
+            <span class="sr-only">Cari laporan kerja IT</span>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-4-4"></path>
+            </svg>
+            <input type="search" id="laporan-it-search-input" placeholder="Cari perangkat, keluhan, tindakan, petugas, pemohon..." autocomplete="off">
+          </label>
+
+          <select id="laporan-it-month-filter" class="asset-status-filter" aria-label="Filter bulan laporan">
+            <option value="all">Semua Periode</option>
+            <option value="01">Januari</option>
+            <option value="02">Februari</option>
+            <option value="03">Maret</option>
+            <option value="04">April</option>
+            <option value="05">Mei</option>
+            <option value="06">Juni</option>
+            <option value="07">Juli</option>
+            <option value="08">Agustus</option>
+            <option value="09">September</option>
+            <option value="10">Oktober</option>
+            <option value="11">November</option>
+            <option value="12">Desember</option>
+          </select>
+
+          <select id="laporan-it-year-filter" class="asset-status-filter" aria-label="Filter tahun laporan">
+            <option value="all">Semua Tahun</option>
+          </select>
+
+          <select id="laporan-it-type-filter" class="asset-status-filter" aria-label="Filter jenis pekerjaan">
+            <option value="all">Semua Jenis Pekerjaan</option>
+            <option value="Hardware">Hardware</option>
+            <option value="Software">Software</option>
+            <option value="Network">Network</option>
+            <option value="Administrasi">Administrasi</option>
+          </select>
+
+          <select id="laporan-it-location-filter" class="asset-status-filter" aria-label="Filter IT Support">
+            <option value="all">Semua IT Support</option>
+          </select>
+
+          <select id="laporan-it-status-filter" class="asset-status-filter" aria-label="Filter status pekerjaan">
+            <option value="all">Semua Status</option>
+            <option value="Selesai">Selesai</option>
+            <option value="On Progress">On Progress</option>
+          </select>
+        </div>
+
+        <div class="laporan-it-stats-strip" aria-label="Ringkasan statistik laporan kerja IT">
+          <div class="laporan-stat-chip laporan-stat-chip--total">
+            <span class="laporan-stat-label">Total Laporan</span>
+            <strong id="laporan-stat-total">0</strong>
+          </div>
+          <div class="laporan-stat-chip laporan-stat-chip--done">
+            <span class="laporan-stat-label">Selesai</span>
+            <strong id="laporan-stat-selesai">0</strong>
+          </div>
+          <div class="laporan-stat-chip laporan-stat-chip--progress">
+            <span class="laporan-stat-label">On Progress</span>
+            <strong id="laporan-stat-progress">0</strong>
+          </div>
+          <div class="laporan-stat-divider" aria-hidden="true"></div>
+          <div class="laporan-stat-chip laporan-stat-chip--hw">
+            <span class="laporan-stat-label">Hardware</span>
+            <strong id="laporan-stat-hardware">0</strong>
+          </div>
+          <div class="laporan-stat-chip laporan-stat-chip--sw">
+            <span class="laporan-stat-label">Software</span>
+            <strong id="laporan-stat-software">0</strong>
+          </div>
+          <div class="laporan-stat-chip laporan-stat-chip--net">
+            <span class="laporan-stat-label">Network</span>
+            <strong id="laporan-stat-network">0</strong>
+          </div>
+          <div class="laporan-stat-chip laporan-stat-chip--adm">
+            <span class="laporan-stat-label">Administrasi</span>
+            <strong id="laporan-stat-administrasi">0</strong>
+          </div>
+        </div>
+
+        <div class="table-wrapper laporan-it-table-wrapper">
           <div class="table-scroll">
-            <table>
+            <table class="laporan-it-table">
               <thead>
                 <tr>
-                  <th>No Polisi</th>
-                  <th>Jenis Kendaraan</th>
-                  <th>Merk &amp; Tipe</th>
-                  <th>Tahun</th>
-                  <th>Pemegang</th>
-                  <th>Jatuh Tempo STNK</th>
-                  <th>Kondisi</th>
-                  <th style="text-align: center;">Aksi</th>
+                  <th class="laporan-col-no">No</th>
+                  <th class="laporan-col-date">Tanggal</th>
+                  <th class="laporan-col-lokasi">Lokasi &amp; Petugas</th>
+                  <th class="laporan-col-jenis">Jenis</th>
+                  <th class="laporan-col-objek">Perangkat / Objek &amp; Pemohon</th>
+                  <th class="laporan-col-keluhan">Keluhan / Deskripsi Pekerjaan</th>
+                  <th class="laporan-col-tindakan">Tindakan &amp; Keterangan Kendala</th>
+                  <th class="laporan-col-status">Status</th>
+                  <th class="laporan-it-actions-col no-print">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="table-kendaraan-body"></tbody>
+              <tbody id="table-laporan-it-body"></tbody>
             </table>
           </div>
           <div class="table-footer">
-            <div class="showing" id="showing-kendaraan">Menampilkan 0 kendaraan</div>
+            <div class="showing" id="showing-laporan-it">Menampilkan 0 laporan</div>
+          </div>
+        </div>
+
+        <div class="print-signature report-signature">
+          <div class="signature-box">
+            <p>Dibuat oleh,</p>
+            <p><strong id="laporan-sign-admin-role">IT Support</strong></p>
+            <div class="signature-space"></div>
+            <p class="signature-name" id="laporan-sign-admin-name">-</p>
+          </div>
+          <div class="signature-box">
+            <p>Diketahui oleh,</p>
+            <p><strong id="laporan-sign-manager-role">Manajer IT / Pimpinan</strong></p>
+            <div class="signature-space"></div>
+            <p class="signature-name" id="laporan-sign-manager-name">-</p>
           </div>
         </div>
       </div>
 
-      <!-- ==================== VIEW: DATA KEHADIRAN ==================== -->
-      <div id="view-kehadiran" class="view-section">
-        <div class="section-header">
-          <h2>Data Kehadiran</h2>
-          <div class="section-actions">
-            <div class="form-group attendance-date-filter">
-              <label for="filter-kehadiran-tanggal">Filter Tanggal</label>
-              <input type="date" id="filter-kehadiran-tanggal">
-            </div>
-            <button class="btn btn-primary" id="btn-tambah-kehadiran" data-admin-only>+ Catat Kehadiran</button>
-            <button class="btn btn-outline" onclick="app.exportKehadiranCSV()"> Ekspor CSV</button>
-          </div>
-        </div>
-        <div class="table-wrapper">
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Tanggal</th>
-                  <th>NIK</th>
-                  <th>Nama Karyawan</th>
-                  <th>Status Kehadiran</th>
-                  <th>Jam Masuk</th>
-                  <th>Keterangan</th>
-                  <th style="text-align: center;">Aksi</th>
-                </tr>
-              </thead>
-              <tbody id="table-kehadiran-body"></tbody>
-            </table>
-          </div>
-          <div class="table-footer">
-            <div class="showing" id="showing-kehadiran">Menampilkan 0 catatan</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ==================== VIEW 5: LAPORAN AUDIT ==================== -->
+      <!-- ==================== VIEW 5: LAPORAN INVENTARIS ==================== -->
       <div id="view-audit" class="view-section">
         <div class="print-header formal-report-header">
           <img src="img/logo-agrinas.png" alt="Logo PT Agrinas Palma Nusantara CRO 6">
           <h1>PT AGRINAS PALMA NUSANTARA CRO 6</h1>
           <h2>DIVISI IT INFRASTRUCTURE &amp; SUPPORT</h2>
-          <p id="print-report-title">Laporan audit dan asset tagging inventaris IT</p>
+          <p id="print-report-title">Laporan Inventaris &amp; Rekapitulasi Aset IT</p>
           <p id="print-unit-scope" class="audit-print-scope">Cakupan Unit: Semua Lokasi</p>
           <p id="print-date">Dicetak pada: -</p>
         </div>
@@ -882,11 +949,11 @@
 
         <div class="section-header audit-view-header">
           <div>
-            <h2 id="audit-report-title">Laporan Audit &amp; Rekapitulasi Aset IT</h2>
+            <h2 id="audit-report-title">Laporan Inventaris &amp; Rekapitulasi Aset IT</h2>
             <p class="audit-scope-subtitle" id="audit-active-scope-label">Cakupan Unit: Semua Lokasi</p>
           </div>
           <div class="section-actions audit-section-actions no-print">
-            <div class="inventory-dropdown-wrap" id="audit-location-tabs" role="group" aria-label="Filter Lokasi Laporan Audit"></div>
+            <div class="inventory-dropdown-wrap" id="audit-location-tabs" role="group" aria-label="Filter Lokasi Laporan Inventaris"></div>
             <button class="btn btn-primary" onclick="app.printAuditReport()"> Cetak / Simpan PDF</button>
             <button class="btn btn-outline" onclick="app.exportAuditExcel()"> Ekspor Excel (.xlsx)</button>
           </div>
@@ -1068,8 +1135,8 @@
           </div>
 
           <div class="settings-card" data-it-only>
-            <h3>Pengaturan Penanda Tangan Laporan Audit</h3>
-            <p class="settings-desc">Jabatan dan nama ini akan tampil pada kolom tanda tangan laporan audit dan tersimpan di browser ini.</p>
+            <h3>Pengaturan Penanda Tangan Laporan Inventaris</h3>
+            <p class="settings-desc">Jabatan dan nama ini akan tampil pada kolom tanda tangan laporan inventaris dan tersimpan di browser ini.</p>
             <form id="form-audit-signatures">
               <div class="form-group" style="margin-bottom: 12px;">
                 <label for="audit-signature-admin-role">Jabatan Pembuat Laporan (Dibuat oleh)</label>
@@ -1673,107 +1740,74 @@
     </div>
   </div>
 
-  <!-- MODAL: KENDARAAN OPERASIONAL -->
-  <div id="modal-kendaraan" class="modal-overlay">
+  <!-- MODAL: LAPORAN KERJA IT SUPPORT -->
+  <div id="modal-laporan-it" class="modal-overlay">
     <div class="modal-container modal-lg">
       <div class="modal-header">
-        <h3 id="modal-kendaraan-title">Tambah Kendaraan</h3>
-        <button class="modal-close" data-close="modal-kendaraan">&times;</button>
+        <h3 id="modal-laporan-it-title">Tambah Laporan Kerja IT Support</h3>
+        <button type="button" class="modal-close" data-close="modal-laporan-it" aria-label="Tutup">&times;</button>
       </div>
-      <form id="form-kendaraan">
-        <input type="hidden" id="kendaraan-id">
+      <form id="form-laporan-it">
+        <input type="hidden" id="laporan-it-id">
         <div class="modal-body">
           <div class="form-grid">
             <div class="form-group">
-              <label for="kendaraan-no-polisi">Nomor Polisi / Plat</label>
-              <input type="text" id="kendaraan-no-polisi" required placeholder="Contoh: KB 1234 XX">
+              <label for="laporan-it-tanggal">Tanggal Pekerjaan <span style="color:var(--danger)">*</span></label>
+              <input type="date" id="laporan-it-tanggal" required>
             </div>
             <div class="form-group">
-              <label for="kendaraan-jenis">Jenis Kendaraan</label>
-              <select id="kendaraan-jenis" required>
-                <option value="">Pilih Jenis...</option>
-                <option value="Mobil Operasional">Mobil Operasional</option>
-                <option value="Motor Dinas">Motor Dinas</option>
-                <option value="Truk / Angkutan">Truk / Angkutan</option>
-                <option value="Alat Berat">Alat Berat</option>
+              <label for="laporan-it-petugas">Petugas / Teknisi IT <span style="color:var(--danger)">*</span></label>
+              <input type="text" id="laporan-it-petugas" required placeholder="Otomatis dari akun login">
+            </div>
+            <div class="form-group">
+              <label for="laporan-it-lokasi">Lokasi / Unit <span style="color:var(--danger)">*</span></label>
+              <select id="laporan-it-lokasi" required></select>
+            </div>
+            <div class="form-group">
+              <label for="laporan-it-jenis">Jenis Pekerjaan <span style="color:var(--danger)">*</span></label>
+              <select id="laporan-it-jenis" required>
+                <option value="">Pilih jenis pekerjaan...</option>
+                <option value="Hardware">Hardware</option>
+                <option value="Software">Software</option>
+                <option value="Network">Network</option>
+                <option value="Administrasi">Administrasi</option>
               </select>
             </div>
             <div class="form-group">
-              <label for="kendaraan-merk-tipe">Merk &amp; Tipe</label>
-              <input type="text" id="kendaraan-merk-tipe" required placeholder="Contoh: Toyota Hilux 4x4">
+              <label for="laporan-it-objek">Nama Perangkat / Objek Pekerjaan <span style="color:var(--danger)">*</span></label>
+              <input type="text" id="laporan-it-objek" required placeholder="Printer Epson L3210 / Aplikasi Timbangan / Jaringan Kantor / Berita Acara Aset">
             </div>
             <div class="form-group">
-              <label for="kendaraan-tahun">Tahun</label>
-              <input type="number" id="kendaraan-tahun" min="1900" max="2100" required>
-            </div>
-            <div class="form-group">
-              <label for="kendaraan-pemegang">Pemegang / Penanggung Jawab</label>
-              <select id="kendaraan-pemegang" required></select>
-            </div>
-            <div class="form-group">
-              <label for="kendaraan-jatuh-tempo">Jatuh Tempo Pajak / STNK</label>
-              <input type="date" id="kendaraan-jatuh-tempo" required>
+              <label for="laporan-it-pemohon">Sumber Request / Pemohon <span class="form-optional">(opsional)</span></label>
+              <input type="text" id="laporan-it-pemohon" placeholder="WA - Pak Budi / Email Unit">
             </div>
             <div class="form-group col-span-2">
-              <label for="kendaraan-kondisi">Kondisi</label>
-              <select id="kendaraan-kondisi" required>
-                <option value="Baik / Siap Pakai">Baik / Siap Pakai</option>
-                <option value="Perawatan / Servis">Perawatan / Servis</option>
-                <option value="Rusak">Rusak</option>
+              <label for="laporan-it-keluhan">Keluhan / Deskripsi Pekerjaan <span style="color:var(--danger)">*</span></label>
+              <textarea id="laporan-it-keluhan" rows="3" required placeholder="Tuliskan keluhan user atau rincian pekerjaan yang dilakukan..."></textarea>
+            </div>
+            <div class="form-group col-span-2">
+              <label for="laporan-it-tindakan">Tindakan / Penyelesaian</label>
+              <textarea id="laporan-it-tindakan" rows="3" placeholder="Tuliskan langkah perbaikan, pengecekan, atau tindak lanjut..."></textarea>
+            </div>
+            <div class="form-group col-span-2">
+              <label for="laporan-it-status">Status Pekerjaan <span style="color:var(--danger)">*</span></label>
+              <select id="laporan-it-status" required>
+                <option value="Selesai">Selesai</option>
+                <option value="On Progress">On Progress</option>
               </select>
+            </div>
+            <div class="form-group col-span-2 laporan-kendala-group" id="laporan-it-kendala-group">
+              <label for="laporan-it-kendala">
+                Keterangan / Alasan Kendala
+                <span class="laporan-kendala-hint" id="laporan-it-kendala-hint">(opsional jika selesai, jelaskan kendala saat On Progress)</span>
+              </label>
+              <textarea id="laporan-it-kendala" rows="2" placeholder="Menunggu sparepart harddisk"></textarea>
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close="modal-kendaraan">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Kendaraan</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: DATA KEHADIRAN -->
-  <div id="modal-kehadiran" class="modal-overlay">
-    <div class="modal-container modal-lg">
-      <div class="modal-header">
-        <h3 id="modal-kehadiran-title">Catat Kehadiran</h3>
-        <button class="modal-close" data-close="modal-kehadiran">&times;</button>
-      </div>
-      <form id="form-kehadiran">
-        <input type="hidden" id="kehadiran-id">
-        <div class="modal-body">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="kehadiran-tanggal">Tanggal</label>
-              <input type="date" id="kehadiran-tanggal" required>
-            </div>
-            <div class="form-group">
-              <label for="kehadiran-karyawan">Nama Karyawan &amp; NIK</label>
-              <select id="kehadiran-karyawan" required></select>
-            </div>
-            <div class="form-group">
-              <label for="kehadiran-status">Status Kehadiran</label>
-              <select id="kehadiran-status" required>
-                <option value="Hadir">Hadir</option>
-                <option value="Izin">Izin</option>
-                <option value="Sakit">Sakit</option>
-                <option value="Cuti">Cuti</option>
-                <option value="Tidak Masuk / Alpa">Tidak Masuk / Alpa</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="kehadiran-jam-masuk">Jam Masuk</label>
-              <input type="time" id="kehadiran-jam-masuk">
-            </div>
-            <div class="form-group col-span-2">
-              <label for="kehadiran-keterangan">Keterangan</label>
-              <input type="text" id="kehadiran-keterangan" placeholder="Contoh: Dinas luar kebun atau Surat dokter">
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close="modal-kehadiran">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Kehadiran</button>
+          <button type="button" class="btn btn-outline" data-close="modal-laporan-it">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Laporan</button>
         </div>
       </form>
     </div>
@@ -1990,11 +2024,11 @@
     </div>
   </div>
 
-  <!-- MODAL: UBAH PENANDATANGAN LAPORAN AUDIT -->
+  <!-- MODAL: UBAH PENANDATANGAN LAPORAN INVENTARIS -->
   <div id="modal-audit-signatures" class="modal-overlay">
     <div class="modal-container">
       <div class="modal-header">
-        <h3>Ubah Penandatangan Laporan Audit</h3>
+        <h3>Ubah Penandatangan Laporan Inventaris</h3>
         <button type="button" class="modal-close" data-close="modal-audit-signatures" aria-label="Tutup">&times;</button>
       </div>
       <form id="form-audit-signatures-modal">
@@ -2069,6 +2103,6 @@
   <script src="https://cdn.jsdelivr.net/npm/appwrite@16.1.0"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261214-appwrite-5"></script>
+  <script type="module" src="app.js?v=20261215-appwrite-11"></script>
 </body>
 </html>

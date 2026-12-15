@@ -1,6 +1,9 @@
 // =======================================================================
 // APPWRITE BRIDGE - Adapter Appwrite Auth & Databases untuk app.js
 // =======================================================================
+if (!window.Appwrite) {
+  throw new Error('SDK Appwrite belum termuat. Pastikan koneksi internet aktif dan muat ulang halaman.');
+}
 const { Client, Account, Databases, ID, Query } = window.Appwrite;
 const IMPORT_THROTTLE_MS = 350;
 
@@ -36,12 +39,13 @@ const TABLES = {
   kebun: '6b1a2ef20028e7bb7427',
   jabatan: '6b1a2f0e001e0f66865e',
   network: '6b1a2f150038c1aebb3e',
-  kendaraan: '6b1a2f2200044c229f1a',
-  kehadiran: '6b1a52c900382eb111e8',
+  laporan_it: '6b2091ff0036a7239419',
   user_profiles: '6b1a2f2f00347d1d0b40',
   activity_logs: '6b1a2f370007cd5d2682',
   settings: '6b1a2f4600272bb24995'
 };
+
+const warnedMissingTables = new Set();
 
 const client = new Client()
   .setEndpoint(APPWRITE_ENDPOINT)
@@ -51,10 +55,15 @@ const account = new Account(client);
 const databases = new Databases(client);
 
 // --- UTILITAS ID & SERIALISASI ---
+export function isTableConfigured(colName) {
+  const id = String(TABLES[colName] || '').trim();
+  return Boolean(id && !/^\[?ISI_/i.test(id));
+}
+
 function getTableId(colName) {
-  const id = TABLES[colName];
-  if (!id || id.startsWith('ISI_ID_')) {
-    throw new Error(`Table ID untuk "${colName}" belum diisi di appwrite-bridge.js.`);
+  const id = String(TABLES[colName] || '').trim();
+  if (!isTableConfigured(colName)) {
+    throw new Error(`Collection ID untuk "${colName}" belum diisi di appwrite-bridge.js.`);
   }
   return id;
 }
@@ -228,7 +237,9 @@ async function fetchAllAppwriteDocs(colName) {
   while (true) {
     const queries = [Query.limit(100)];
     if (cursor) queries.push(Query.cursorAfter(cursor));
-    const res = await databases.listDocuments(DB_ID, tableId, queries);
+    const res = await retryRateLimitedRequest(
+      () => databases.listDocuments(DB_ID, tableId, queries)
+    );
     all.push(...res.documents);
     if (res.documents.length < 100) break;
     cursor = res.documents[res.documents.length - 1].$id;
@@ -262,14 +273,19 @@ function applyConstraints(items, constraints = []) {
 }
 
 export async function getDoc(docRef) {
+  if (!isTableConfigured(docRef.col)) {
+    return { exists: () => false, id: docRef.id, data: () => undefined, ref: docRef };
+  }
   const tableId = getTableId(docRef.col);
   const appwriteId = toAppwriteDocId(docRef.col, docRef.id);
   try {
-    const raw = await databases.getDocument(DB_ID, tableId, appwriteId);
+    const raw = await retryRateLimitedRequest(
+      () => databases.getDocument(DB_ID, tableId, appwriteId)
+    );
     const data = unpackRecord(docRef.col, raw);
     return { exists: () => true, id: docRef.id, data: () => data, ref: docRef };
   } catch (err) {
-    if (err && err.code === 404) {
+    if (err && Number(err.code) === 404) {
       return { exists: () => false, id: docRef.id, data: () => undefined, ref: docRef };
     }
     throw err;
@@ -278,6 +294,9 @@ export async function getDoc(docRef) {
 
 export async function getDocs(target) {
   const colName = target.col;
+  if (!isTableConfigured(colName)) {
+    return { docs: [], empty: true, size: 0 };
+  }
   const rawDocs = await fetchAllAppwriteDocs(colName);
   let wrapped = rawDocs.map(raw => {
     const parsed = unpackRecord(colName, raw);
@@ -297,7 +316,10 @@ export async function getDocs(target) {
 export async function addDoc(colRef, dataObj) {
   const tableId = getTableId(colRef.col);
   const newId = ID.unique();
-  await databases.createDocument(DB_ID, tableId, newId, packRecord(colRef.col, newId, dataObj));
+  const packed = packRecord(colRef.col, newId, dataObj);
+  await retryRateLimitedRequest(
+    () => databases.createDocument(DB_ID, tableId, newId, packed)
+  );
   return { _type: 'doc', col: colRef.col, id: newId, path: `${colRef.col}/${newId}` };
 }
 
@@ -307,19 +329,35 @@ export async function setDoc(docRef, dataObj, options = {}) {
   let finalData = { ...dataObj };
   let exists = false;
   try {
-    const current = await databases.getDocument(DB_ID, tableId, appwriteId);
+    const current = await retryRateLimitedRequest(
+      () => databases.getDocument(DB_ID, tableId, appwriteId)
+    );
     exists = true;
     if (options.merge) {
       finalData = { ...unpackRecord(docRef.col, current), ...dataObj };
     }
   } catch (err) {
-    if (!err || err.code !== 404) throw err;
+    if (!err || Number(err.code) !== 404) throw err;
   }
   const packed = packRecord(docRef.col, docRef.id, finalData);
   if (exists) {
-    await databases.updateDocument(DB_ID, tableId, appwriteId, packed);
+    await retryRateLimitedRequest(
+      () => databases.updateDocument(DB_ID, tableId, appwriteId, packed)
+    );
   } else {
-    await databases.createDocument(DB_ID, tableId, appwriteId, packed);
+    try {
+      await retryRateLimitedRequest(
+        () => databases.createDocument(DB_ID, tableId, appwriteId, packed)
+      );
+    } catch (err) {
+      if (err && Number(err.code) === 409) {
+        await retryRateLimitedRequest(
+          () => databases.updateDocument(DB_ID, tableId, appwriteId, packed)
+        );
+      } else {
+        throw err;
+      }
+    }
   }
 }
 
@@ -330,7 +368,13 @@ export async function updateDoc(docRef, partialData) {
 export async function deleteDoc(docRef) {
   const tableId = getTableId(docRef.col);
   const appwriteId = toAppwriteDocId(docRef.col, docRef.id);
-  await databases.deleteDocument(DB_ID, tableId, appwriteId);
+  try {
+    await retryRateLimitedRequest(
+      () => databases.deleteDocument(DB_ID, tableId, appwriteId)
+    );
+  } catch (err) {
+    if (!err || Number(err.code) !== 404) throw err;
+  }
 }
 
 export function writeBatch(_db, options = {}) {
@@ -377,6 +421,20 @@ export function onSnapshot(target, onNext, onError) {
   let timer = null;
   let emitVersion = 0;
   const colName = target.col;
+  if (!isTableConfigured(colName)) {
+    if (!warnedMissingTables.has(colName)) {
+      warnedMissingTables.add(colName);
+      console.warn(`[Appwrite Bridge] Collection ID untuk "${colName}" belum diisi di appwrite-bridge.js.`);
+    }
+    Promise.resolve().then(() => {
+      if (!active) return;
+      const emptySnap = target._type === 'doc'
+        ? { exists: () => false, id: target.id, data: () => undefined, ref: target }
+        : { docs: [], empty: true, size: 0 };
+      onNext(emptySnap);
+    });
+    return () => { active = false; };
+  }
   const tableId = getTableId(colName);
 
   const emit = async () => {

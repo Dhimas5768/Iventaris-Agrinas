@@ -609,7 +609,7 @@ body.role-viewer .btn-icon.delete {
   display: none !important;
 }
 
-body.role-unit-editor .btn-icon.delete:not([data-hardware-action="delete"]):not([data-inventory-action="delete"]) {
+body.role-unit-editor .btn-icon.delete:not([data-hardware-action="delete"]):not([data-inventory-action="delete"]):not([data-laporan-it-action="delete"]) {
   display: none !important;
 }
 
@@ -622,9 +622,7 @@ body.role-user-kebun .sidebar-nav .nav-link[data-view="dashboard"],
 body.role-user-kebun .sidebar-nav .nav-link[data-view="kebun"],
 body.role-user-kebun .sidebar-nav .nav-link[data-view="jabatan"],
 body.role-user-kebun .sidebar-nav .nav-link[data-view="pengaturan"],
-body.role-user-kebun #btn-nav-settings,
-body.role-user-kebun #inventory-location-label,
-.inventory-location-label[hidden] {
+body.role-user-kebun #btn-nav-settings {
   display: none !important;
 }
 
@@ -2800,9 +2798,7 @@ tbody td.muted {
 #view-hardware .table-scroll th:first-child,
 #view-hardware .table-scroll td:first-child,
 #view-network .table-scroll th:first-child,
-#view-network .table-scroll td:first-child,
-#view-kehadiran .table-scroll th:nth-child(2),
-#view-kehadiran .table-scroll td:nth-child(2) {
+#view-network .table-scroll td:first-child {
   min-width: 140px;
 }
 
@@ -2899,7 +2895,7 @@ tbody td.muted {
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
 /* ========================================================
-   TAMBAHAN STYLING: SISTEM SPA, LOGIN, MODAL & LAPORAN AUDIT
+   TAMBAHAN STYLING: SISTEM SPA, LOGIN, MODAL & LAPORAN INVENTARIS
    ======================================================== */
 
 /* --- SPA View Navigation --- */
@@ -4749,7 +4745,8 @@ body.navigation-progress::before {
     display: none !important;
   }
 
-  #view-audit {
+  #view-audit.active,
+  #view-laporan-it.active {
     display: block !important;
   }
 
@@ -4849,21 +4846,425 @@ body.navigation-progress::before {
   white-space: nowrap;
 }
 
-.attendance-date-filter {
-  min-width: 150px;
+/* --- Laporan Kerja IT Support --- */
+@media screen {
+  #view-laporan-it .formal-report-header,
+  #view-laporan-it .report-signature {
+    display: none !important;
+  }
 }
 
-.attendance-date-filter label {
-  margin-bottom: 0;
+.laporan-it-view-header {
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
-.attendance-date-filter input {
-  padding: 7px 10px;
+.laporan-it-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.laporan-it-filter-bar {
+  display: grid;
+  grid-template-columns:
+    minmax(190px, 1.95fr)
+    minmax(112px, 0.9fr)
+    minmax(98px, 0.78fr)
+    minmax(134px, 1.05fr)
+    minmax(146px, 1.25fr)
+    minmax(110px, 0.86fr);
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.laporan-it-filter-bar > select.asset-status-filter {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 6px 26px 6px 10px;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.laporan-it-search-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.laporan-it-search-control svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.laporan-it-search-control input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 6px 10px 6px 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-dark);
+  font-size: 0.81rem;
+}
+
+.laporan-it-search-control input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(30, 122, 58, 0.12);
+}
+
+.laporan-it-stats-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  margin-bottom: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.laporan-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-body);
+  font-size: 0.78rem;
+}
+
+.laporan-stat-label {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.laporan-stat-chip strong {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-dark);
+}
+
+.laporan-stat-chip--total {
+  background: #f0f7f2;
+  border-color: #c6e2ce;
+}
+
+.laporan-stat-chip--total strong {
+  color: var(--primary-dark);
+}
+
+.laporan-stat-chip--done {
+  background: #e6f4ea;
+  border-color: #b7dfc2;
+}
+
+.laporan-stat-chip--done strong,
+.laporan-stat-chip--done .laporan-stat-label {
+  color: #137333;
+}
+
+.laporan-stat-chip--progress {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.laporan-stat-chip--progress strong,
+.laporan-stat-chip--progress .laporan-stat-label {
+  color: #c2410c;
+}
+
+.laporan-stat-chip--hw {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.laporan-stat-chip--hw strong { color: #1d4ed8; }
+
+.laporan-stat-chip--sw {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+.laporan-stat-chip--sw strong { color: #6d28d9; }
+
+.laporan-stat-chip--net {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+}
+.laporan-stat-chip--net strong { color: #0e7490; }
+
+.laporan-stat-chip--adm {
+  background: #fdf2f8;
+  border-color: #fbcfe8;
+}
+.laporan-stat-chip--adm strong { color: #9d174d; }
+
+.laporan-stat-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+.laporan-type-badge,
+.laporan-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.laporan-type-badge--hw {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.laporan-type-badge--sw {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border-color: #ddd6fe;
+}
+
+.laporan-type-badge--net {
+  background: #ecfeff;
+  color: #0e7490;
+  border-color: #a5f3fc;
+}
+
+.laporan-type-badge--adm {
+  background: #fdf2f8;
+  color: #9d174d;
+  border-color: #fbcfe8;
+}
+
+.laporan-status-badge--done {
+  background: #e6f4ea;
+  color: #137333;
+  border-color: #b7dfc2;
+}
+
+.laporan-status-badge--progress {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fdba74;
+}
+
+.laporan-row--progress td {
+  background: #fffdf9;
+}
+
+#view-laporan-it .laporan-it-table-wrapper,
+#view-laporan-it .laporan-it-table-wrapper > .table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+#view-laporan-it .laporan-it-table {
+  width: 100%;
+  min-width: 840px;
+  table-layout: auto;
+  border-collapse: collapse;
+}
+
+#view-laporan-it .laporan-it-table thead th {
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.28;
+  vertical-align: middle;
+  white-space: normal;
+}
+
+#view-laporan-it .laporan-it-table tbody td {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.38;
+  vertical-align: top;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-no {
+  width: 36px;
+  padding-left: 6px;
+  padding-right: 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-date {
+  width: 92px;
+  white-space: nowrap;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-lokasi {
+  width: 13%;
+  min-width: 105px;
+  max-width: 155px;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-jenis {
+  width: 88px;
+  white-space: nowrap;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-objek {
+  width: 16%;
+  min-width: 118px;
+  max-width: 185px;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-keluhan {
+  width: 22%;
+  min-width: 135px;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-tindakan {
+  width: 24%;
+  min-width: 145px;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+#view-laporan-it .laporan-it-table .laporan-col-status {
+  width: 88px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#view-laporan-it .laporan-it-table .laporan-it-actions-col {
+  width: 72px;
+  padding-left: 6px;
+  padding-right: 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#view-laporan-it .laporan-it-table .barang-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+#view-laporan-it .laporan-it-table .barang-actions .btn-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 6px;
+}
+
+#view-laporan-it .laporan-it-table .barang-actions .btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.laporan-cell-primary {
+  font-weight: 700;
+  color: var(--text-dark);
+  line-height: 1.35;
+}
+
+.laporan-cell-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--text-muted);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.laporan-multiline-text {
+  white-space: pre-line;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.38;
+}
+
+.laporan-kendala-note {
+  margin-top: 3px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #f8fafc;
+  border-left: 2.5px solid #94a3b8;
+  font-size: 11.5px;
+  line-height: 1.32;
+  color: var(--text-dark);
+  word-break: break-word;
+}
+
+.laporan-kendala-note.is-progress {
+  background: #fff7ed;
+  border-left-color: #ea580c;
+  color: #9a3412;
+}
+
+.laporan-kendala-group {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-body);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.laporan-kendala-group.is-on-progress {
+  background: #fff7ed;
+  border-color: #fb923c;
+  box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.14);
+}
+
+.laporan-kendala-group.is-on-progress label {
+  color: #9a3412;
+}
+
+.laporan-kendala-hint {
+  font-weight: 500;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.laporan-kendala-group.is-on-progress .laporan-kendala-hint {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+@media (max-width: 1180px) {
+  .laporan-it-filter-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
-  .section-actions .attendance-date-filter {
-    width: 100%;
+  .laporan-it-filter-bar {
+    grid-template-columns: 1fr;
+  }
+  .laporan-stat-divider {
+    display: none;
   }
 }
 
@@ -5719,10 +6120,79 @@ body.navigation-progress::before {
     overflow-wrap: anywhere !important;
   }
 
-  #view-audit .report-signature {
+  #view-audit .report-signature,
+  #view-laporan-it .report-signature {
+    display: flex !important;
     margin: 10mm auto 0 !important;
     page-break-inside: avoid;
     break-inside: avoid;
+  }
+
+  #view-laporan-it .formal-report-header {
+    display: block !important;
+  }
+
+  #view-laporan-it {
+    page: audit-report;
+  }
+
+  #view-laporan-it .no-print,
+  #view-laporan-it .laporan-it-actions-col {
+    display: none !important;
+  }
+
+  #view-laporan-it .laporan-it-stats-strip {
+    margin-bottom: 4mm !important;
+    padding: 2.5mm 3mm !important;
+    border: 1px solid var(--print-rule) !important;
+  }
+
+  #view-laporan-it .laporan-it-table-wrapper,
+  #view-laporan-it .table-scroll {
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
+  #view-laporan-it .laporan-it-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+    table-layout: auto !important;
+    font-size: 8.5px !important;
+  }
+
+  #view-laporan-it .laporan-it-table th,
+  #view-laporan-it .laporan-it-table td {
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 4px 5px !important;
+    font-size: 8.5px !important;
+    line-height: 1.3 !important;
+    vertical-align: top !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+  }
+
+  #view-laporan-it .laporan-it-table .laporan-col-no { width: 4% !important; text-align: center !important; white-space: nowrap !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-date { width: 9% !important; white-space: nowrap !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-lokasi { width: 14% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-jenis { width: 9% !important; white-space: nowrap !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-objek { width: 16% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-keluhan { width: 20% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-tindakan { width: 20% !important; }
+  #view-laporan-it .laporan-it-table .laporan-col-status { width: 8% !important; text-align: center !important; white-space: nowrap !important; }
+
+  #view-laporan-it .laporan-type-badge,
+  #view-laporan-it .laporan-status-badge {
+    padding: 1px 5px !important;
+    font-size: 8px !important;
+  }
+
+  #view-laporan-it .laporan-cell-sub,
+  #view-laporan-it .laporan-kendala-note {
+    font-size: 8px !important;
+    line-height: 1.25 !important;
   }
 
   body.printing-qr > * {
