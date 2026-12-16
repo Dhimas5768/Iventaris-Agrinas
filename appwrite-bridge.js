@@ -93,7 +93,8 @@ function unpackRecord(colName, appwriteDoc) {
   const rawJson = colName === 'settings' ? appwriteDoc.value : appwriteDoc.payload;
   if (typeof rawJson === 'string' && rawJson.trim()) {
     try {
-      return JSON.parse(rawJson);
+      const parsed = JSON.parse(rawJson);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch (e) {
       console.warn('Gagal parse payload:', appwriteDoc.$id, e);
     }

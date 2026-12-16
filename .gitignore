@@ -3,3 +3,7 @@ AGENTS.md
 .github/
 .github/skills/
 *.json
+.env
+*.log
+*.bak
+*.tmp

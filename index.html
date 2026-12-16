@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://invitcro6.my.id/img/logo-agrinas.png">
   <link rel="icon" type="image/png" href="img/logo-agrinas.png">
   <link rel="apple-touch-icon" href="img/logo-agrinas.png">
-  <link rel="stylesheet" href="css/style.css?v=20261215-appwrite-19">
+  <link rel="stylesheet" href="css/style.css?v=20261216-rev2">
 </head>
 <body>
 
@@ -1615,8 +1615,14 @@
               <label for="hardware-tipe-alokasi">Tipe Kepemilikan / Alokasi <span style="color:var(--danger)">*</span></label>
               <select id="hardware-tipe-alokasi" required>
                 <option value="individu">Per Orang / Karyawan</option>
+                <option value="jabatan">Per Jabatan</option>
+                <option value="jabatan_orang">Per Jabatan & Per Orang</option>
                 <option value="kantor">Kantor / Fasilitas Bersama</option>
               </select>
+            </div>
+            <div class="form-group" id="hardware-jabatan-group">
+              <label for="hardware-jabatan">Jabatan <span style="color:var(--danger)">*</span></label>
+              <select id="hardware-jabatan" required></select>
             </div>
             <div class="form-group" id="hardware-pemegang-group">
               <label for="hardware-pemegang">Pemegang Perangkat (PIC) <span style="color:var(--danger)">*</span></label>
@@ -2291,6 +2297,6 @@
   <script src="https://cdn.jsdelivr.net/npm/appwrite@16.1.0"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261215-appwrite-19"></script>
+  <script type="module" src="app.js?v=20261216-appwrite-21"></script>
 </body>
 </html>

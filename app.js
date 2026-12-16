@@ -30,7 +30,7 @@ import {
   limit,
   serverTimestamp,
   isTableConfigured
-} from "./appwrite-bridge.js?v=20261215-appwrite-16";
+} from "./appwrite-bridge.js?v=20261216-appwrite-18";
 
 const ADMIN_EMAIL = 'admin@agrinas.co.id';
 const DEFAULT_IT_EMAILS = [ADMIN_EMAIL, 'dhimasarrasy@gmail.com'];
@@ -559,7 +559,7 @@ const App = {
       if (jabatanDoc && (jabatanDoc.level_akses === 'edit' || jabatanDoc.level_akses === 'view' || jabatanDoc.level_akses === 'it')) {
         return jabatanDoc.level_akses;
       }
-      return 'edit';
+      return 'view';
     }
     if (State.kebunUsers[email]) return 'view';
     return '';
@@ -582,7 +582,22 @@ const App = {
   },
 
   canDeleteOperationalData(user = State.user) {
-    return this.canManageData(user);
+    // IT dan Admin bisa hapus semua
+    if (this.canManageData(user)) return true;
+    // Admin Unit hanya bisa hapus karyawan di unitnya sendiri
+    if (!this.isUnitEditor(user)) return false;
+    return true;
+  },
+
+  canDeleteKaryawanItem(item, user = State.user) {
+    if (!item) return false;
+    if (this.canManageData(user)) return true;
+    if (!this.isUnitEditor(user)) return false;
+    const lokasi = this.normalizeLocationName(item.lokasi || item.lokasi_kerja);
+    if (!lokasi) return false;
+    return this.getAssignedKebuns(user).some(unit =>
+      this.normalizeLocationName(unit).toLowerCase() === lokasi.toLowerCase()
+    );
   },
 
   canDeleteHardwareItem(item = null, user = State.user) {
@@ -2222,9 +2237,10 @@ const App = {
               <button type="button" class="btn-icon edit" title="Edit Karyawan" aria-label="Edit ${this.escape(k.nama)}" data-karyawan-action="edit" data-id="${id}">
                 ${this.actionIcon('edit')}
               </button>
+              ${this.canDeleteKaryawanItem(k) ? `
               <button type="button" class="btn-icon delete" title="Hapus Karyawan" aria-label="Hapus ${this.escape(k.nama)}" data-karyawan-action="delete" data-id="${id}">
                 ${this.actionIcon('delete')}
-              </button>
+              </button>` : ''}
             </div>
           </td>
         </tr>
@@ -2359,7 +2375,20 @@ const App = {
 
   editKaryawan(id) {
     const item = State.karyawan.find(k => k.id === id);
-    if (item) this.openKaryawanModal(item);
+    if (!item) return;
+    
+    // Validasi RBAC: Admin Unit hanya bisa edit karyawan di unitnya sendiri
+    const itemLoc = this.normalizeLocationName(item.lokasi);
+    if (this.isUnitEditor()) {
+      const assignedUnits = this.getAssignedKebuns();
+      const hasAccess = assignedUnits.some(u => this.normalizeLocationName(u) === itemLoc);
+      if (!hasAccess) {
+        this.showToast('Anda tidak memiliki akses untuk mengedit karyawan di unit lain.', 'error');
+        return;
+      }
+    }
+    
+    this.openKaryawanModal(item);
   },
 
   toggleKaryawanRow(id) {
@@ -2480,7 +2509,30 @@ const App = {
       this.showToast('Data karyawan tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
       return;
     }
-    if (confirm(`Yakin ingin menghapus data karyawan "${karyawan.nama}"?`)) {
+    
+    // Validasi RBAC sama dengan kondisi tombol pada setiap baris.
+    if (!this.canDeleteKaryawanItem(karyawan)) {
+      this.showToast('Anda tidak memiliki akses untuk menghapus karyawan di unit lain.', 'error');
+      return;
+    }
+    
+    // Validasi: Cek apakah karyawan masih memiliki aset di Data Inventaris
+    const employeeName = String(karyawan.nama || '').trim().toLowerCase();
+    const stillHasAssets = employeeName && State.hardware.some(h =>
+      ['individu', 'jabatan_orang'].includes(this.getHardwareAllocationType(h)) &&
+      String(h.pemegang || '').trim().toLowerCase() === employeeName
+    );
+    
+    if (stillHasAssets) {
+      this.showToast(
+        `Tidak dapat menghapus karyawan "${karyawan.nama}" karena masih terikat sebagai pemegang aset.\n` +
+        `Silakan pindahkan/dialihkan aset ke karyawan lain terlebih dahulu.`,
+        'warning'
+      );
+      return;
+    }
+    
+    if (confirm(`Yakin ingin menghapus data karyawan "${karyawan.nama}"?\n\nJabatan: ${karyawan.jabatan || '-'}\nLokasi: ${this.normalizeLocationName(karyawan.lokasi) || '-'}\n\nAset karyawan akan terlihat sebagai "belum dipetakan".`)) {
       try {
         await deleteDoc(doc(db, 'karyawan', id));
         await this.logActivity('Hapus', 'karyawan', `${karyawan.nama} (${karyawan.nik || '-'})`);
@@ -3089,6 +3141,19 @@ const App = {
     select.innerHTML = options;
   },
 
+  populateJabatanDropdown(selectedJabatan = '') {
+    const select = document.getElementById('hardware-jabatan');
+    if (!select) return;
+
+    let options = '<option value="">Pilih Jabatan...</option>';
+    options += State.jabatan.map(j => {
+      const isSelected = j.nama_jabatan === selectedJabatan ? 'selected' : '';
+      return `<option value="${this.escape(j.nama_jabatan)}" ${isSelected}>${this.escape(j.nama_jabatan)}</option>`;
+    }).join('');
+
+    select.innerHTML = options;
+  },
+
   populateHardwareLokasiDropdown(selectedLokasi = '') {
     const select = document.getElementById('hardware-lokasi');
     if (!select) return;
@@ -3123,7 +3188,7 @@ const App = {
 
   getHardwareAllocationType(item) {
     if (!item) return 'individu';
-    if (item.tipe_alokasi === 'kantor' || item.tipe_alokasi === 'individu') {
+    if (item.tipe_alokasi === 'kantor' || item.tipe_alokasi === 'individu' || item.tipe_alokasi === 'jabatan' || item.tipe_alokasi === 'jabatan_orang') {
       return item.tipe_alokasi;
     }
     const holder = String(item.pemegang || '').trim().toLowerCase();
@@ -3143,17 +3208,32 @@ const App = {
   },
 
   updateHardwareAllocationUI(tipe) {
-    const isKantor = tipe === 'kantor';
+    const isJabatanOnly = tipe === 'jabatan';
+    const isJabatanDanOrang = tipe === 'jabatan_orang';
+    const hasPemegang = tipe === 'individu' || isJabatanDanOrang;
+    
     const pemegangGroup = document.getElementById('hardware-pemegang-group');
     const pemegangSelect = document.getElementById('hardware-pemegang');
+    const jabatanGroup = document.getElementById('hardware-jabatan-group');
+    const jabatanSelect = document.getElementById('hardware-jabatan');
     const lokasiGroup = document.getElementById('hardware-lokasi-group');
     const lokasiSelect = document.getElementById('hardware-lokasi');
 
-    if (pemegangGroup) pemegangGroup.hidden = isKantor;
-    if (pemegangSelect) {
-      pemegangSelect.disabled = isKantor;
-      pemegangSelect.required = !isKantor;
+    // Tampilkan/sembunyikan field jabatan
+    if (jabatanGroup) jabatanGroup.hidden = !isJabatanOnly && !isJabatanDanOrang;
+    if (jabatanSelect) {
+      jabatanSelect.disabled = !isJabatanOnly && !isJabatanDanOrang;
+      jabatanSelect.required = isJabatanOnly || isJabatanDanOrang;
     }
+
+    // Tampilkan/sembunyikan field pemegang (karyawan)
+    if (pemegangGroup) pemegangGroup.hidden = !hasPemegang;
+    if (pemegangSelect) {
+      pemegangSelect.disabled = !hasPemegang;
+      pemegangSelect.required = hasPemegang;
+    }
+
+    // Lokasi selalu ditampilkan
     if (lokasiGroup) lokasiGroup.hidden = false;
     if (lokasiSelect) {
       lokasiSelect.disabled = false;
@@ -3430,6 +3510,7 @@ const App = {
     form.reset();
 
     this.populatePemegangDropdown(hardware ? hardware.pemegang : '');
+    this.populateJabatanDropdown(hardware ? (hardware.jabatan_pemegang || '') : '');
     const allocationType = hardware ? this.getHardwareAllocationType(hardware) : 'individu';
     const defaultNewLokasi = this.isUnitEditor()
       ? (State.selectedUserUnit || (State.assignedKebuns.length === 1 ? State.assignedKebuns[0] : ''))
@@ -3483,7 +3564,7 @@ const App = {
     const id = document.getElementById('hardware-id').value;
     const rawMac = document.getElementById('hardware-mac').value.trim();
     const rawIp = document.getElementById('hardware-ip').value.trim();
-    const tipeAlokasi = document.getElementById('hardware-tipe-alokasi').value === 'kantor' ? 'kantor' : 'individu';
+    const tipeAlokasi = document.getElementById('hardware-tipe-alokasi').value;
     const lokasi = this.normalizeLocationName(document.getElementById('hardware-lokasi').value);
     if (!lokasi) {
       this.showToast('Lokasi / Kebun wajib dipilih.', 'warning');
@@ -3492,9 +3573,26 @@ const App = {
     if (!this.validateUnitEditorLocation(lokasi)) return;
     const jenis = document.getElementById('hardware-jenis').value;
     const hideSpecs = this.isNonComputerHardwareCategory(jenis);
+    
+    // Validasi tipe alokasi dan field terkait
+    if (tipeAlokasi === 'jabatan' || tipeAlokasi === 'jabatan_orang') {
+      const jabatan = document.getElementById('hardware-jabatan').value;
+      if (!jabatan) {
+        this.showToast('Jabatan wajib dipilih untuk tipe "Per Jabatan" atau "Per Jabatan & Per Orang".', 'warning');
+        return;
+      }
+    }
+    
+    // Pemegang hanya untuk tipe individu/jabatan_orang
     const pemegang = tipeAlokasi === 'kantor'
       ? 'Kantor'
-      : document.getElementById('hardware-pemegang').value;
+      : (tipeAlokasi === 'individu' || tipeAlokasi === 'jabatan_orang' ? document.getElementById('hardware-pemegang').value : '');
+    
+    // Jabatan untuk tipe jabatan/jabatan_orang
+    const jabatanPemegang = (tipeAlokasi === 'jabatan' || tipeAlokasi === 'jabatan_orang')
+      ? document.getElementById('hardware-jabatan').value
+      : '';
+    
     const payload = {
       kode: document.getElementById('hardware-kode').value.trim(),
       jenis,
@@ -3504,6 +3602,7 @@ const App = {
       ip: rawIp,
       tipe_alokasi: tipeAlokasi,
       pemegang,
+      jabatan_pemegang: jabatanPemegang,
       lokasi,
       status: document.getElementById('hardware-status').value,
       status_barang: this.normalizeImportedStatusBarang(document.getElementById('hardware-status-barang').value) || '',
@@ -3749,7 +3848,7 @@ const App = {
         item.prosesor, item.ram, item.penyimpanan, item.ip, item.keterangan_teknis,
         employee && employee.nama, employee && this.normalizeLocationName(employee.lokasi),
         employee && this.getKaryawanDepartemen(employee),
-        employee && employee.jabatan
+        employee && employee.jabatan, item.jabatan_pemegang
       ];
       return matchAllocation && matchLocation && matchCategory && searchable.some(value => String(value || '').toLowerCase().includes(keyword));
     });
@@ -3769,7 +3868,9 @@ const App = {
       const holderHtml = isKantor
         ? `<strong>${this.escape(item.pemegang || 'Kantor')}</strong><span class="badge-office-tag">Kantor</span>`
         : `<strong>${this.escape(item.pemegang || '-')}</strong>`;
-      const jabatanText = isKantor ? 'Fasilitas Bersama' : (employee && employee.jabatan || '-');
+      const jabatanText = isKantor
+        ? 'Fasilitas Bersama'
+        : (item.jabatan_pemegang || (employee && employee.jabatan) || '-');
       const namaBarang = [this.getHardwareCategory(item), String(item.merek || '').trim()].filter(Boolean).join(' ') || 'Barang';
       const tooltipTarget = `${item.kode || '-'} (${namaBarang})`;
       const invDeleteBtnHtml = this.canDeleteHardwareItem(item)
@@ -3813,8 +3914,8 @@ const App = {
       .map(emp => {
         const empName = norm(emp.nama);
         const empAssets = State.hardware.filter(item => {
-          if (this.getHardwareAllocationType(item) !== 'individu') return false;
-          if (norm(item.pemegang) !== empName) return false;
+          if (!['individu', 'jabatan_orang'].includes(this.getHardwareAllocationType(item))) return false;
+          if (!empName || norm(item.pemegang) !== empName) return false;
           return category === 'all' || this.getHardwareCategory(item).toLowerCase() === category.toLowerCase();
         });
         return { emp, assets: empAssets };
@@ -7829,6 +7930,7 @@ const App = {
     });
     document.getElementById('hardware-tipe-alokasi').addEventListener('change', (e) => {
       this.updateHardwareAllocationUI(e.target.value);
+      this.populateJabatanDropdown(''); // Reset jabatan saat ganti tipe
     });
     const hwPemegangSelect = document.getElementById('hardware-pemegang');
     if (hwPemegangSelect) {

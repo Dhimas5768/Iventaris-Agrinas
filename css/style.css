@@ -609,7 +609,7 @@ body.role-viewer .btn-icon.delete {
   display: none !important;
 }
 
-body.role-unit-editor .btn-icon.delete:not([data-hardware-action="delete"]):not([data-inventory-action="delete"]):not([data-laporan-it-action="delete"]) {
+body.role-unit-editor .btn-icon.delete:not([data-karyawan-action="delete"]):not([data-hardware-action="delete"]):not([data-inventory-action="delete"]):not([data-laporan-it-action="delete"]) {
   display: none !important;
 }
 
