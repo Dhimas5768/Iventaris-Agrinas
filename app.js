@@ -2518,8 +2518,8 @@ const App = {
     
     // Validasi: Cek apakah karyawan masih memiliki aset di Data Inventaris
     const employeeName = String(karyawan.nama || '').trim().toLowerCase();
-    const stillHasAssets = employeeName && State.hardware.some(h =>
-      ['individu', 'jabatan_orang'].includes(this.getHardwareAllocationType(h)) &&
+    const stillHasAssets = employeeName && Raw.hardware.some(h =>
+      this.getHardwareAllocationType(h) === 'individu' &&
       String(h.pemegang || '').trim().toLowerCase() === employeeName
     );
     
@@ -3116,13 +3116,6 @@ const App = {
   // --- CRUD: END-USER HARDWARE ---
   populatePemegangDropdown(selectedPemegang = '') {
     const select = document.getElementById('hardware-pemegang');
-    const sharedOptions = [
-      'Shared - Ruang Admin',
-      'Shared - Divisi Keuangan',
-      'Shared - Ruang IT',
-      'Shared - Lantai 1'
-    ];
-
     let options = '<option value="">Pilih Karyawan / Pemegang...</option>';
     options += '<optgroup label="Karyawan Terdaftar">';
     options += State.karyawan.map(k => {
@@ -3131,12 +3124,9 @@ const App = {
     }).join('');
     options += '</optgroup>';
 
-    options += '<optgroup label="Shared / Lokasi Divisi">';
-    options += sharedOptions.map(loc => {
-      const isSelected = loc === selectedPemegang ? 'selected' : '';
-      return `<option value="${this.escape(loc)}" ${isSelected}>${this.escape(loc)}</option>`;
-    }).join('');
-    options += '</optgroup>';
+    if (selectedPemegang && !State.karyawan.some(k => k.nama === selectedPemegang)) {
+      options += `<option value="${this.escape(selectedPemegang)}" selected>${this.escape(selectedPemegang)} (data lama)</option>`;
+    }
 
     select.innerHTML = options;
   },
@@ -3150,6 +3140,9 @@ const App = {
       const isSelected = j.nama_jabatan === selectedJabatan ? 'selected' : '';
       return `<option value="${this.escape(j.nama_jabatan)}" ${isSelected}>${this.escape(j.nama_jabatan)}</option>`;
     }).join('');
+    if (selectedJabatan && !State.jabatan.some(j => j.nama_jabatan === selectedJabatan)) {
+      options += `<option value="${this.escape(selectedJabatan)}" selected>${this.escape(selectedJabatan)} (data lama)</option>`;
+    }
 
     select.innerHTML = options;
   },
@@ -3188,10 +3181,14 @@ const App = {
 
   getHardwareAllocationType(item) {
     if (!item) return 'individu';
-    if (item.tipe_alokasi === 'kantor' || item.tipe_alokasi === 'individu' || item.tipe_alokasi === 'jabatan' || item.tipe_alokasi === 'jabatan_orang') {
+    if (item.tipe_alokasi === 'kantor' || item.tipe_alokasi === 'individu' || item.tipe_alokasi === 'jabatan') {
       return item.tipe_alokasi;
     }
     const holder = String(item.pemegang || '').trim().toLowerCase();
+    // Data gabungan lama tetap mengikuti pemegang agar relasi karyawan terjaga.
+    if (item.tipe_alokasi === 'jabatan_orang' && (!holder || holder === 'kantor' || holder.startsWith('shared')) && item.jabatan_pemegang) {
+      return 'jabatan';
+    }
     if (!holder || holder === 'kantor' || holder.startsWith('shared')) {
       return 'kantor';
     }
@@ -3209,8 +3206,7 @@ const App = {
 
   updateHardwareAllocationUI(tipe) {
     const isJabatanOnly = tipe === 'jabatan';
-    const isJabatanDanOrang = tipe === 'jabatan_orang';
-    const hasPemegang = tipe === 'individu' || isJabatanDanOrang;
+    const hasPemegang = tipe === 'individu';
     
     const pemegangGroup = document.getElementById('hardware-pemegang-group');
     const pemegangSelect = document.getElementById('hardware-pemegang');
@@ -3220,10 +3216,10 @@ const App = {
     const lokasiSelect = document.getElementById('hardware-lokasi');
 
     // Tampilkan/sembunyikan field jabatan
-    if (jabatanGroup) jabatanGroup.hidden = !isJabatanOnly && !isJabatanDanOrang;
+    if (jabatanGroup) jabatanGroup.hidden = !isJabatanOnly;
     if (jabatanSelect) {
-      jabatanSelect.disabled = !isJabatanOnly && !isJabatanDanOrang;
-      jabatanSelect.required = isJabatanOnly || isJabatanDanOrang;
+      jabatanSelect.disabled = !isJabatanOnly;
+      jabatanSelect.required = isJabatanOnly;
     }
 
     // Tampilkan/sembunyikan field pemegang (karyawan)
@@ -3571,27 +3567,28 @@ const App = {
       return;
     }
     if (!this.validateUnitEditorLocation(lokasi)) return;
+    if (id) {
+      const existing = Raw.hardware.find(item => item.id === id);
+      if (!existing) {
+        this.showToast('Data barang tidak ditemukan. Muat ulang daftar sebelum mencoba lagi.', 'warning');
+        return;
+      }
+      if (this.isUnitEditor() && !this.validateUnitEditorLocation(existing.lokasi || this.getHardwareLocation(existing))) return;
+    }
     const jenis = document.getElementById('hardware-jenis').value;
     const hideSpecs = this.isNonComputerHardwareCategory(jenis);
     
-    // Validasi tipe alokasi dan field terkait
-    if (tipeAlokasi === 'jabatan' || tipeAlokasi === 'jabatan_orang') {
-      const jabatan = document.getElementById('hardware-jabatan').value;
-      if (!jabatan) {
-        this.showToast('Jabatan wajib dipilih untuk tipe "Per Jabatan" atau "Per Jabatan & Per Orang".', 'warning');
-        return;
-      }
+    if (!['individu', 'jabatan', 'kantor'].includes(tipeAlokasi)) {
+      this.showToast('Tipe alokasi tidak valid.', 'warning');
+      return;
     }
-    
-    // Pemegang hanya untuk tipe individu/jabatan_orang
-    const pemegang = tipeAlokasi === 'kantor'
-      ? 'Kantor'
-      : (tipeAlokasi === 'individu' || tipeAlokasi === 'jabatan_orang' ? document.getElementById('hardware-pemegang').value : '');
-    
-    // Jabatan untuk tipe jabatan/jabatan_orang
-    const jabatanPemegang = (tipeAlokasi === 'jabatan' || tipeAlokasi === 'jabatan_orang')
-      ? document.getElementById('hardware-jabatan').value
-      : '';
+    if (tipeAlokasi === 'jabatan' && !document.getElementById('hardware-jabatan').value) {
+      this.showToast('Jabatan wajib dipilih untuk tipe "Per Jabatan".', 'warning');
+      return;
+    }
+
+    const pemegang = tipeAlokasi === 'individu' ? document.getElementById('hardware-pemegang').value : '';
+    const jabatanPemegang = tipeAlokasi === 'jabatan' ? document.getElementById('hardware-jabatan').value : '';
     
     const payload = {
       kode: document.getElementById('hardware-kode').value.trim(),
@@ -3914,7 +3911,7 @@ const App = {
       .map(emp => {
         const empName = norm(emp.nama);
         const empAssets = State.hardware.filter(item => {
-          if (!['individu', 'jabatan_orang'].includes(this.getHardwareAllocationType(item))) return false;
+          if (this.getHardwareAllocationType(item) !== 'individu') return false;
           if (!empName || norm(item.pemegang) !== empName) return false;
           return category === 'all' || this.getHardwareCategory(item).toLowerCase() === category.toLowerCase();
         });

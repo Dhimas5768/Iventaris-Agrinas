@@ -2406,6 +2406,7 @@ table {
 .inventory-people-wrapper[hidden],
 .inventory-table-wrapper[hidden],
 #hardware-pemegang-group[hidden],
+#hardware-jabatan-group[hidden],
 #hardware-lokasi-group[hidden] {
   display: none !important;
 }
