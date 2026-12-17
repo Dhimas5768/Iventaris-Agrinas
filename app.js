@@ -4672,6 +4672,38 @@ const App = {
     return `<span class="laporan-status-badge ${cls}">${label}</span>`;
   },
 
+  updateLaporanItObjekUI(savedValue = null) {
+    const jenis = document.getElementById('laporan-it-jenis');
+    const input = document.getElementById('laporan-it-objek');
+    const select = document.getElementById('laporan-it-objek-administrasi');
+    const label = document.getElementById('laporan-it-objek-label');
+    const isAdministrasi = jenis.value === 'Administrasi';
+
+    if (savedValue !== null) {
+      select.querySelectorAll('option[data-legacy]').forEach(option => option.remove());
+      select.value = '';
+      input.value = isAdministrasi ? '' : savedValue;
+      if (isAdministrasi && savedValue) {
+        if (!Array.from(select.options).some(option => option.value === savedValue)) {
+          const option = document.createElement('option');
+          option.value = savedValue;
+          option.textContent = savedValue;
+          option.dataset.legacy = 'true';
+          select.appendChild(option);
+        }
+        select.value = savedValue;
+      }
+    }
+
+    input.hidden = isAdministrasi;
+    input.disabled = isAdministrasi;
+    input.required = !isAdministrasi;
+    select.hidden = !isAdministrasi;
+    select.disabled = !isAdministrasi;
+    select.required = isAdministrasi;
+    label.htmlFor = isAdministrasi ? select.id : input.id;
+  },
+
   updateLaporanItKendalaUI(statusValue) {
     const isProgress = String(statusValue || '').trim().toLowerCase() === 'on progress';
     const group = document.getElementById('laporan-it-kendala-group');
@@ -4837,7 +4869,7 @@ const App = {
       ? (this.formatItSupportDisplayName(laporan.petugas, laporan.petugas_email) || this.getCurrentTechnicianLabel())
       : this.getCurrentTechnicianLabel();
     document.getElementById('laporan-it-jenis').value = laporan ? (laporan.jenis_pekerjaan || '') : '';
-    document.getElementById('laporan-it-objek').value = laporan ? (laporan.objek_pekerjaan || '') : '';
+    this.updateLaporanItObjekUI(laporan ? String(laporan.objek_pekerjaan || '') : '');
     document.getElementById('laporan-it-pemohon').value = laporan ? (laporan.sumber_request || '') : '';
     document.getElementById('laporan-it-keluhan').value = laporan ? (laporan.keluhan || '') : '';
     document.getElementById('laporan-it-tindakan').value = laporan ? (laporan.tindakan || '') : '';
@@ -4869,7 +4901,9 @@ const App = {
     const petugas = this.formatItSupportDisplayName(petugasInput) || this.getCurrentTechnicianLabel();
     const lokasi = this.normalizeLocationName(document.getElementById('laporan-it-lokasi').value);
     const jenis_pekerjaan = document.getElementById('laporan-it-jenis').value.trim();
-    const objek_pekerjaan = document.getElementById('laporan-it-objek').value.trim();
+    const objek_pekerjaan = document.getElementById(
+      jenis_pekerjaan === 'Administrasi' ? 'laporan-it-objek-administrasi' : 'laporan-it-objek'
+    ).value.trim();
     const sumber_request = document.getElementById('laporan-it-pemohon').value.trim();
     const keluhan = document.getElementById('laporan-it-keluhan').value.trim();
     const tindakan = document.getElementById('laporan-it-tindakan').value.trim();
@@ -8303,6 +8337,7 @@ const App = {
     document.getElementById('form-hardware').addEventListener('submit', (e) => this.saveHardware(e));
     document.getElementById('form-network').addEventListener('submit', (e) => this.saveNetwork(e));
     document.getElementById('form-laporan-it').addEventListener('submit', (e) => this.saveLaporanIt(e));
+    document.getElementById('laporan-it-jenis').addEventListener('change', () => this.updateLaporanItObjekUI());
     document.getElementById('form-kebun').addEventListener('submit', (e) => this.saveKebun(e));
     document.getElementById('form-jabatan').addEventListener('submit', (e) => this.saveJabatan(e));
     const settingsPassword = document.getElementById('settings-password');

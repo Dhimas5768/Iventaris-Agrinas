@@ -1959,8 +1959,15 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="laporan-it-objek">Nama Perangkat / Objek Pekerjaan <span style="color:var(--danger)">*</span></label>
+              <label id="laporan-it-objek-label" for="laporan-it-objek">Nama Perangkat / Objek Pekerjaan <span style="color:var(--danger)">*</span></label>
               <input type="text" id="laporan-it-objek" required placeholder="Printer Epson L3210 / Aplikasi Timbangan / Jaringan Kantor / Berita Acara Aset">
+              <select id="laporan-it-objek-administrasi" hidden disabled required>
+                <option value="">-- Pilih Objek Pekerjaan Administrasi --</option>
+                <option value="Pembuatan Berita Acara Lampiran IT">Pembuatan Berita Acara Lampiran IT</option>
+                <option value="Pembuatan Surat Lampiran Rekomendasi IT">Pembuatan Surat Lampiran Rekomendasi IT</option>
+                <option value="Pembuatan RKAP Perangkat IT">Pembuatan RKAP Perangkat IT</option>
+                <option value="Pembuatan STPD IT">Pembuatan STPD IT</option>
+              </select>
             </div>
             <div class="form-group">
               <label for="laporan-it-pemohon">Sumber Request / Pemohon <span class="form-optional">(opsional)</span></label>
@@ -2296,6 +2303,6 @@
   <script src="https://cdn.jsdelivr.net/npm/appwrite@16.1.0"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="app.js?v=20261216-appwrite-23"></script>
+  <script type="module" src="app.js?v=20261217-appwrite-24"></script>
 </body>
 </html>
